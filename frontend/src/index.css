@@ -1,0 +1,106 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+/*
+  MedStock AI design tokens.
+  Light, calm healthcare palette: deep navy (primary), medical blue (secondary), soft grey surface.
+  Colour is used only to communicate meaning (risk / status).
+*/
+@theme {
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Primary: deep navy */
+  --color-navy-950: #0f2038;
+  --color-navy-900: #183153;
+  --color-navy-800: #223f66;
+  --color-navy-700: #2c4d7a;
+
+  /* Secondary: medical blue */
+  --color-brand-50: #eff5fb;
+  --color-brand-100: #dde9f5;
+  --color-brand-200: #bcd3ea;
+  --color-brand-300: #8fb4db;
+  --color-brand-500: #4e8bc8;
+  --color-brand-600: #3977b8;
+  --color-brand-700: #2d6199;
+
+  /* Text, surfaces and borders */
+  --color-ink: #263445;
+  --color-muted: #778397;
+  --color-line: #e4e9ef;
+  --color-line-strong: #d3dae3;
+  --color-surface: #f5f7fa;
+
+  /* Status colours (muted) */
+  --color-ok-50: #eaf4f0;
+  --color-ok-500: #32856a;
+  --color-ok-700: #25694f;
+  --color-warn-50: #fcf4e6;
+  --color-warn-500: #d99a35;
+  --color-warn-700: #8d5f17;
+  --color-high-50: #fbf0e8;
+  --color-high-500: #cc7a3e;
+  --color-high-700: #94501f;
+  --color-crit-50: #fbeeee;
+  --color-crit-500: #d65b5b;
+  --color-crit-700: #a53f3f;
+
+  --shadow-card: 0 1px 2px rgb(24 49 83 / 0.04);
+  --shadow-pop: 0 8px 28px rgb(24 49 83 / 0.14);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-surface text-ink antialiased;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  h1, h2, h3, h4 { @apply font-semibold; }
+  button { @apply cursor-pointer; }
+  button:disabled { @apply cursor-not-allowed; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-600; }
+  ::selection { background: #cfe0f1; }
+  table { border-collapse: separate; border-spacing: 0; }
+}
+
+@layer components {
+  .card { @apply rounded-lg border border-line bg-white shadow-card; }
+  .input {
+    @apply h-9 w-full rounded-md border border-line-strong bg-white px-3 text-sm text-ink placeholder:text-slate-400
+           transition focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15
+           disabled:bg-surface disabled:text-muted;
+  }
+  textarea.input { @apply h-auto py-2; }
+  .label { @apply mb-1 block text-xs font-medium text-ink/80; }
+  .th { @apply border-b border-line bg-surface px-3 py-2.5 text-left align-bottom text-xs font-medium text-muted; }
+  .td { @apply border-b border-line px-3 py-2.5 text-sm align-middle; }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: #c9d2de transparent; }
+}
+
+/* Subtle entrance for page content */
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.2s ease-out both; }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; @apply rounded bg-slate-200/70; }
+.skeleton::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent); animation: shimmer 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .skeleton::after { animation: none; }
+}
+
+/* Leaflet polish */
+.leaflet-container { font-family: var(--font-sans); border-radius: 0.5rem; }
+.leaflet-popup-content-wrapper { border-radius: 8px; box-shadow: var(--shadow-pop); }
+.leaflet-popup-content { margin: 10px 12px; font-size: 13px; }
+.med-pin { background: transparent; border: 0; }
+
+/* Print: keep reports clean */
+@media print {
+  aside, header, .no-print { display: none !important; }
+  body { background: #fff; }
+}

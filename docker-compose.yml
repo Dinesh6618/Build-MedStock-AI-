@@ -1,0 +1,23 @@
+# Optional PostgreSQL for MedStock AI. SQLite is the default and needs no Docker.
+#   docker compose up -d db
+#   set DATABASE_URL=postgresql+psycopg://medstock:medstock@localhost:5432/medstock in backend/.env
+#   pip install -r backend/requirements-postgres.txt
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: medstock
+      POSTGRES_PASSWORD: medstock
+      POSTGRES_DB: medstock
+    ports:
+      - "5432:5432"
+    volumes:
+      - medstock_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medstock"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  medstock_pg:

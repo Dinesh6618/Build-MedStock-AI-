@@ -1,0 +1,22 @@
+﻿# Web framework
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
+python-dotenv>=1.0
+
+# Database
+sqlalchemy>=2.0
+alembic>=1.13
+
+# Validation / settings
+pydantic>=2.8
+pydantic-settings>=2.4
+
+# Auth
+pyjwt>=2.8
+bcrypt>=4.1
+
+# Data science / ML
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.5
