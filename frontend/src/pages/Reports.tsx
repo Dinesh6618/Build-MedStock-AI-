@@ -36,6 +36,14 @@ const REPORTS: ReportDef[] = [
     chart: { title: 'Estimated purchase cost by hospital', group: 'hospital', value: 'cost', kind: 'money', series: 'Estimated cost' } },
 ]
 
+const MANAGER_OVERRIDES: Record<string, Partial<ReportDef>> = {
+  availability: { label: 'Current Stock', chart: { title: 'Medicines with the most units in stock', group: 'medicine', value: 'usable', kind: 'number', series: 'Units in stock' } },
+  consumption: { label: 'Medicine Usage' },
+  expiry: { label: 'Expiry Report', chart: { title: 'Wastage value at risk by medicine', group: 'medicine', value: 'risk_value', kind: 'money', series: 'Wastage value' } },
+  redistribution: { label: 'Transfer Report', blurb: 'Transfers to and from your hospital, with their status.' },
+}
+const MANAGER_REPORTS: ReportDef[] = REPORTS.filter((r) => r.key in MANAGER_OVERRIDES).map((r) => ({ ...r, ...MANAGER_OVERRIDES[r.key] }))
+
 const STATUS_ORDER = ['PENDING', 'APPROVED', 'DISPATCHED', 'RECEIVED', 'REJECTED']
 const LONG_TEXT = new Set(['reason', 'action'])
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -69,11 +77,12 @@ function formatCell(rep: string, col: ReportColumn, v: string | number | null): 
 const PERIODS = [7, 14, 30, 60, 90]
 
 export default function ReportsPage() {
-  const { isSuper } = useAuth()
+  const { isSuper, isManager } = useAuth()
+  const reports = isManager ? MANAGER_REPORTS : REPORTS
   const toast = useToast()
   const [sp, setSp] = useSearchParams()
-  const type = REPORTS.find((r) => r.key === sp.get('type'))?.key ?? 'availability'
-  const def = REPORTS.find((r) => r.key === type)!
+  const type = reports.find((r) => r.key === sp.get('type'))?.key ?? 'availability'
+  const def = reports.find((r) => r.key === type)!
   const [hospitalId, setHospitalId] = useState<number | ''>('')
   const [days, setDays] = useState(30)
   const [downloading, setDownloading] = useState(false)
@@ -116,7 +125,7 @@ export default function ReportsPage() {
       <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Card pad={false} className="h-fit overflow-hidden">
           <ul className="grid sm:grid-cols-2 lg:block" role="tablist" aria-label="Reports">
-            {REPORTS.map((r) => {
+            {reports.map((r) => {
               const active = r.key === type
               return (
                 <li key={r.key} className="border-b border-line last:border-b-0">
@@ -135,7 +144,7 @@ export default function ReportsPage() {
           <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-ink">{ready?.title ?? def.label}</h2>
+                <h2 className="text-sm font-semibold text-ink">{isManager ? def.label : ready?.title ?? def.label}</h2>
                 <p className="mt-0.5 text-xs text-muted">{ready?.description ?? def.blurb}</p>
                 {ready && <p className="mt-1.5 text-xs text-muted">Generated {fmtDateTime(ready.generated_at)} - data as of {fmtDate(ready.as_of)} - {fmtNum(ready.row_count)} row{ready.row_count === 1 ? '' : 's'}</p>}
               </div>

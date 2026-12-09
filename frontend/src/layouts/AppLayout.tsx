@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext'
 import { useQuery } from '../hooks/useApi'
 import { api } from '../services/api'
 import { ROLE_LABEL } from '../utils/format'
-import { NAV_GROUPS, NAV_ITEMS } from './nav'
+import { NAV_ITEMS, navGroupsFor, navItemsFor } from './nav'
 
 export function Brand({ inverse = false, compact = false }: { inverse?: boolean; compact?: boolean }) {
   return (
@@ -35,6 +35,14 @@ export default function AppLayout() {
   const unread = useQuery(() => api.unreadCount(), [loc.pathname])
   const status = useQuery(() => api.systemStatus(), [])
   const setCrumb = useCallback((l: string | null) => setCrumbState(l), [])
+  const dark = user?.role === 'HOSPITAL_ADMIN' || user?.role === 'INVENTORY_MANAGER'
+
+  // Role-specific colours are CSS variables keyed on this attribute, so dialogs pick them up too.
+  useEffect(() => {
+    if (!user) return
+    document.documentElement.dataset.role = user.role
+    return () => { delete document.documentElement.dataset.role }
+  }, [user])
 
   useEffect(() => { setMobileOpen(false); setMenuOpen(false) }, [loc.pathname])
   useEffect(() => { localStorage.setItem('medstock.sidebar', collapsed ? 'collapsed' : 'open') }, [collapsed])
@@ -54,32 +62,35 @@ export default function AppLayout() {
 
   const count = unread.data?.unread ?? 0
   const base = '/' + (loc.pathname.split('/')[1] ?? '')
-  const section = useMemo(() => NAV_ITEMS.find((n) => n.to === base) ?? NAV_ITEMS[0], [base])
+  // Pages outside the role's menu (notifications, a hospital opened from a transfer) still need their own title.
+  const section = useMemo(() => navItemsFor(user?.role).find((n) => n.to === base) ?? NAV_ITEMS.find((n) => n.to === base) ?? NAV_ITEMS[0], [base, user?.role])
   const isDetail = loc.pathname.split('/').filter(Boolean).length > 1
   const pageTitle = isDetail ? (crumb ?? 'Details') : section.title
 
   const doLogout = () => { logout(); nav('/login') }
 
   const sidebar = (mini: boolean) => (
-    <div className="flex h-full flex-col border-r border-line bg-white">
-      <div className={clsx('flex h-14 shrink-0 items-center border-b border-line', mini ? 'justify-center px-2' : 'justify-between px-4')}>
-        <Brand compact={mini} />
-        {!mini && <button className="rounded-md p-1 text-slate-400 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X className="h-5 w-5" /></button>}
+    <div className={clsx('flex h-full flex-col', dark ? 'bg-navy-900' : 'border-r border-line bg-white')}>
+      <div className={clsx('flex h-14 shrink-0 items-center border-b', dark ? 'border-white/10' : 'border-line', mini ? 'justify-center px-2' : 'justify-between px-4')}>
+        <Brand compact={mini} inverse={dark} />
+        {!mini && <button className={clsx('rounded-md p-1 text-slate-400 lg:hidden', dark ? 'hover:bg-white/10' : 'hover:bg-slate-100')} onClick={() => setMobileOpen(false)} aria-label="Close menu"><X className="h-5 w-5" /></button>}
       </div>
       <nav className="scroll-thin flex-1 overflow-y-auto px-2.5 py-3" aria-label="Main">
-        {NAV_GROUPS.map((g, gi) => (
+        {navGroupsFor(user?.role).map((g, gi) => (
           <div key={g.label} className={clsx(gi > 0 && 'mt-4')}>
-            {mini ? (gi > 0 && <div className="mx-2 mb-2 border-t border-line" />) : <p className="mb-1 px-2.5 text-[11px] font-medium text-muted">{g.label}</p>}
+            {mini ? (gi > 0 && <div className="mx-2 mb-2 border-t border-line" />) : g.label && <p className="mb-1 px-2.5 text-[11px] font-medium text-muted">{g.label}</p>}
             <ul className="space-y-0.5">
               {g.items.map(({ to, label, icon: Icon, end }) => (
                 <li key={to}>
                   <NavLink to={to} end={end} title={mini ? label : undefined} aria-label={label}
                     className={({ isActive }) => clsx('relative flex h-9 items-center gap-2.5 rounded-md text-[13.5px] font-medium transition-colors',
                       mini ? 'justify-center px-0' : 'px-2.5',
-                      isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-surface hover:text-ink')}>
+                      dark
+                        ? (isActive ? 'bg-white/15 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white')
+                        : (isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-surface hover:text-ink'))}>
                     {({ isActive }) => (
                       <>
-                        <Icon className={clsx('h-[18px] w-[18px] shrink-0', isActive ? 'text-brand-600' : 'text-slate-400')} />
+                        <Icon className={clsx('h-[18px] w-[18px] shrink-0', dark ? (isActive ? 'text-white' : 'text-slate-400') : (isActive ? 'text-brand-600' : 'text-slate-400'))} />
                         {!mini && <span className="flex-1 truncate">{label}</span>}
                         {to === '/notifications' && count > 0 && (mini
                           ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-crit-500" />
@@ -93,10 +104,10 @@ export default function AppLayout() {
           </div>
         ))}
       </nav>
-      <div className="hidden shrink-0 border-t border-line p-2.5 lg:block">
+      <div className={clsx('hidden shrink-0 border-t p-2.5 lg:block', dark ? 'border-white/10' : 'border-line')}>
         <button onClick={() => setCollapsed(!collapsed)} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={clsx('flex h-9 w-full items-center gap-2.5 rounded-md text-[13px] text-slate-500 hover:bg-surface hover:text-ink', mini ? 'justify-center' : 'px-2.5')}>
+          className={clsx('flex h-9 w-full items-center gap-2.5 rounded-md text-[13px]', dark ? 'text-slate-300 hover:bg-white/10 hover:text-white' : 'text-slate-500 hover:bg-surface hover:text-ink', mini ? 'justify-center' : 'px-2.5')}>
           {mini ? <ChevronsRight className="h-[18px] w-[18px]" /> : <><ChevronsLeft className="h-[18px] w-[18px]" /> Collapse sidebar</>}
         </button>
       </div>

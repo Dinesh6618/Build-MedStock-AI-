@@ -9,6 +9,8 @@ import { useAuth } from '../context/AuthContext'
 import { useQuery } from '../hooks/useApi'
 import { api } from '../services/api'
 import type { Prediction, Risk } from '../types'
+import AdminDashboard from './AdminDashboard'
+import ManagerDashboard from './ManagerDashboard'
 import { CHART, RISK_STYLE, fmtDate, fmtNum, fmtShortDate, timeAgo } from '../utils/format'
 
 const greeting = () => {
@@ -28,6 +30,12 @@ function ChartCard({ title, subtitle, children, empty }: { title: string; subtit
 }
 
 export default function Dashboard() {
+  const { isHospitalAdmin, isManager } = useAuth()
+  if (isHospitalAdmin) return <AdminDashboard />
+  return isManager ? <ManagerDashboard /> : <NetworkDashboard />
+}
+
+function NetworkDashboard() {
   const { user, isAdmin } = useAuth()
   const nav = useNavigate()
   const dash = useQuery(() => api.dashboard(), [])
@@ -87,7 +95,7 @@ export default function Dashboard() {
       {/* Statistics */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Total medicines" value={fmtNum(k.medicines_tracked)} hint={`${k.medicine_categories} categories`} icon={Pill} tone="blue" onClick={() => nav('/inventory')} />
-        <StatCard label="Available stock" value={fmtNum(k.total_units)} hint="usable units" icon={Package} tone="navy" onClick={() => nav('/inventory')} />
+        <StatCard label="Available stock" value={fmtNum(k.total_units)} hint="units, not expired" icon={Package} tone="navy" onClick={() => nav('/inventory')} />
         <StatCard label="Low stock medicines" value={fmtNum(k.low_stock)} hint="below minimum level" icon={PackageMinus} tone="amber" onClick={() => nav('/inventory')} />
         <StatCard label="Predicted stockouts" value={fmtNum(k.predicted_stockouts)} hint={`${k.critical_risks} critical, next 30 days`} icon={TrendingDown} tone="red" onClick={() => nav('/predictions')} />
         <StatCard label="Expiring medicines" value={fmtNum(k.expiring_30d_batches)} hint={`${fmtNum(k.expiring_30d_units)} units within 30 days`} icon={CalendarClock} tone="amber" onClick={() => nav('/expiry')} />
@@ -96,7 +104,7 @@ export default function Dashboard() {
 
       {/* Charts */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="Medicine consumption" subtitle="Units dispensed per day, last 90 days" empty={!consumption.length}>
+        <ChartCard title="Medicine consumption" subtitle="Units dispensed per day, last 60 days" empty={!consumption.length}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={consumption} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid {...gridProps} />
@@ -108,7 +116,7 @@ export default function Dashboard() {
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="Stock availability" subtitle="Total usable units on hand over time" empty={!d.stock_trend.length}>
+        <ChartCard title="Stock availability" subtitle={`Units held in ${networkView ? 'all stores' : 'your store'}, last 60 days (includes expired stock not yet removed)`} empty={!d.stock_trend.length}>
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={d.stock_trend} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid {...gridProps} />
@@ -142,7 +150,7 @@ export default function Dashboard() {
               )}
         </Card>
 
-        <ChartCard title={networkView ? 'Hospital inventory comparison' : 'Stock by category'} subtitle={networkView ? 'Usable units on hand per hospital' : 'Usable units on hand per medicine category'} empty={!compare.length}>
+        <ChartCard title={networkView ? 'Hospital inventory comparison' : 'Stock by category'} subtitle={networkView ? 'Unexpired units held by each hospital' : 'Unexpired units held in each medicine category'} empty={!compare.length}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={compare} layout="vertical" margin={{ top: 0, right: 24, left: 0, bottom: 0 }}>
               <CartesianGrid {...gridProps} horizontal={false} vertical />

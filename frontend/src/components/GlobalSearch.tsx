@@ -2,8 +2,9 @@ import clsx from 'clsx'
 import { Building2, CornerDownLeft, Pill, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useDebounced } from '../hooks/useApi'
-import { NAV_ITEMS } from '../layouts/nav'
+import { navItemsFor } from '../layouts/nav'
 import { api } from '../services/api'
 import type { Hospital, Medicine } from '../types'
 
@@ -12,6 +13,8 @@ interface Result { key: string; group: string; label: string; sub?: string; to: 
 /** Top-bar search: jumps to pages, hospitals and medicines. Press "/" anywhere to focus. */
 export function GlobalSearch({ className }: { className?: string }) {
   const nav = useNavigate()
+  const { user, isHospitalAdmin, isManager } = useAuth()
+  const oneHospital = isHospitalAdmin || isManager
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [hospitals, setHospitals] = useState<Hospital[]>([])
@@ -26,7 +29,8 @@ export function GlobalSearch({ className }: { className?: string }) {
     if (dq.length < 2) { setHospitals([]); setMedicines([]); return }
     let cancelled = false
     setBusy(true)
-    Promise.all([api.hospitals({ q: dq }).catch(() => null), api.medicines({ q: dq }).catch(() => null)])
+    // Hospital staff work with one hospital, so there is no hospital directory to jump to.
+    Promise.all([oneHospital ? null : api.hospitals({ q: dq }).catch(() => null), api.medicines({ q: dq }).catch(() => null)])
       .then(([h, m]) => {
         if (cancelled) return
         setHospitals(h?.items.slice(0, 5) ?? [])
@@ -34,7 +38,7 @@ export function GlobalSearch({ className }: { className?: string }) {
       })
       .finally(() => { if (!cancelled) setBusy(false) })
     return () => { cancelled = true }
-  }, [dq])
+  }, [dq, oneHospital])
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
@@ -53,12 +57,12 @@ export function GlobalSearch({ className }: { className?: string }) {
   const results = useMemo<Result[]>(() => {
     const term = q.trim().toLowerCase()
     if (!term) return []
-    const pages = NAV_ITEMS.filter((n) => n.label.toLowerCase().includes(term) || n.title.toLowerCase().includes(term))
+    const pages = navItemsFor(user?.role).filter((n) => n.label.toLowerCase().includes(term) || n.title.toLowerCase().includes(term))
       .slice(0, 4).map((n) => ({ key: `p${n.to}`, group: 'Pages', label: n.title, to: n.to, icon: n.icon }))
     const hs = hospitals.map((h) => ({ key: `h${h.id}`, group: 'Hospitals', label: h.name, sub: `${h.code} - ${h.city}`, to: `/hospitals/${h.id}`, icon: Building2 }))
     const ms = medicines.map((m) => ({ key: `m${m.id}`, group: 'Medicines', label: m.name, sub: `${m.code} - ${m.category}`, to: `/inventory?q=${encodeURIComponent(m.name)}`, icon: Pill }))
     return [...pages, ...hs, ...ms]
-  }, [q, hospitals, medicines])
+  }, [q, hospitals, medicines, user?.role])
 
   useEffect(() => setActive(0), [results.length])
 
@@ -80,7 +84,7 @@ export function GlobalSearch({ className }: { className?: string }) {
     <div ref={wrap} className={clsx('relative', className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
       <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown}
-        placeholder="Search hospitals, medicines, pages" aria-label="Global search" role="combobox" aria-expanded={open} aria-controls="global-search-list"
+        placeholder={oneHospital ? 'Search medicines, pages' : 'Search hospitals, medicines, pages'} aria-label="Global search" role="combobox" aria-expanded={open} aria-controls="global-search-list"
         className="input pl-8 pr-8" />
       <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-line-strong px-1.5 text-[10px] text-slate-400 sm:block">/</kbd>
       {open && q.trim() && (

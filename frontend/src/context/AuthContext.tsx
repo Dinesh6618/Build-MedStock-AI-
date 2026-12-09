@@ -9,6 +9,10 @@ interface AuthValue {
   logout: () => void
   isSuper: boolean
   isAdmin: boolean              // hospital administrator or super admin
+  /** one hospital's administrator: gets the simplified administrator interface */
+  isHospitalAdmin: boolean
+  /** one hospital's store keeper: gets the inventory manager interface */
+  isManager: boolean
   /** may write inventory for this hospital */
   canEditHospital: (hospitalId: number) => boolean
   /** may approve transfers / purchase orders for this hospital */
@@ -48,6 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user, loading, login, logout,
     isSuper: user?.role === 'SUPER_ADMIN',
     isAdmin: user?.role === 'SUPER_ADMIN' || user?.role === 'HOSPITAL_ADMIN',
+    isHospitalAdmin: user?.role === 'HOSPITAL_ADMIN',
+    isManager: user?.role === 'INVENTORY_MANAGER',
     canEditHospital: (id) => !!user && (user.role === 'SUPER_ADMIN' || user.hospital_id === id),
     canApprove: (id) => !!user && (user.role === 'SUPER_ADMIN' || (user.role === 'HOSPITAL_ADMIN' && user.hospital_id === id)),
     hasRole: (...roles) => !!user && roles.includes(user.role),

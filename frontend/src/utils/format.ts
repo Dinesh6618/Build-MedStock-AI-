@@ -80,6 +80,12 @@ export const PO_STYLE: Record<POStatus, { cls: string; label: string }> = {
   REJECTED: { cls: 'bg-crit-50 text-crit-700', label: 'Rejected' },
 }
 
+/** Plain names for stock movement types, used by the movement history and the manager's recent updates. */
+export const MOVEMENT_LABEL: Record<string, string> = {
+  RECEIPT: 'Stock received', IMPORT: 'CSV import', ADJUSTMENT: 'Stock correction', CONSUMPTION: 'Dispensed', TRANSFER_OUT: 'Transfer out',
+  TRANSFER_IN: 'Transfer in', WRITE_OFF: 'Write-off', DEACTIVATE: 'Batch deactivated', REACTIVATE: 'Batch reactivated',
+}
+
 /** Chart palette: restrained, matches the app palette. */
 export const CHART = {
   navy: '#183153', blue: '#3977b8', sky: '#8fb4db', teal: '#32856a', amber: '#d99a35',

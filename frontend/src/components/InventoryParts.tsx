@@ -257,14 +257,16 @@ export function AddBatchModal({ open, onClose, onDone, hospitals, medicines, cat
 // ------------------------------------------------------------------ update stock ---
 type AdjustAction = 'RECEIVE' | 'WRITE_OFF' | 'ADJUST'
 
-export function AdjustStockModal({ open, batch, onClose, onDone }: { open: boolean; batch: Batch | null; onClose: () => void; onDone: () => void }) {
+export function AdjustStockModal({ open, batch, onClose, onDone, initialAction }: {
+  open: boolean; batch: Batch | null; onClose: () => void; onDone: () => void; initialAction?: AdjustAction
+}) {
   const { busy, error, run } = useSubmit(open)
-  const [action, setAction] = useState<AdjustAction>('RECEIVE')
+  const [action, setAction] = useState<AdjustAction>(initialAction ?? 'RECEIVE')
   const [qty, setQty] = useState('')
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Errors>({})
 
-  useEffect(() => { if (open) { setAction('RECEIVE'); setQty(''); setReason(''); setErrors({}) } }, [open, batch?.id])
+  useEffect(() => { if (open) { setAction(initialAction ?? 'RECEIVE'); setQty(''); setReason(''); setErrors({}) } }, [open, batch?.id, initialAction])
   if (!batch) return null
 
   const q = num(qty)
@@ -298,7 +300,7 @@ export function AdjustStockModal({ open, batch, onClose, onDone }: { open: boole
   }
 
   return (
-    <Modal open={open} onClose={onClose} size="md" title="Update stock" subtitle={`${batch.medicine_name} - batch ${batch.batch_number} at ${batch.hospital_name}`}
+    <Modal open={open} onClose={onClose} size="md" title={initialAction ? 'Adjust stock' : 'Update stock'} subtitle={`${batch.medicine_name} - batch ${batch.batch_number} at ${batch.hospital_name}`}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={action === 'WRITE_OFF' ? 'danger' : 'primary'} onClick={submit} loading={busy}>{labels[action].confirm}</Button></>}>
       <div className="space-y-4">
         <div className="rounded-md bg-surface px-3 py-2.5 text-sm">

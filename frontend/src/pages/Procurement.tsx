@@ -1,6 +1,6 @@
 import { AlarmClock, ClipboardList, Info, Shuffle, ShoppingCart, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Button, Card, ConfirmModal, DataTable, ErrorState, Field, FilterBar, Hint, Input, Modal, Notice, PageHeader, POBadge, Pill, ReasonModal,
   RiskBadge, SearchInput, Segmented, Select, StatCard, Tabs, Textarea, type Column,
@@ -32,6 +32,7 @@ const headTip = (label: string, tip: string) => (
 
 /* ------------------------------------------------------------------ why this quantity */
 function ReasoningModal({ rec, onClose, onCreate, canCreate }: { rec: ProcurementRec; onClose: () => void; onCreate: () => void; canCreate: boolean }) {
+  const { isManager } = useAuth()
   const rows: { label: string; value: string; note?: string }[] = [
     { label: 'Usable stock now', value: `${fmtNum(rec.usable_stock)} ${rec.unit}` },
     { label: 'Incoming and pending supply', value: `${fmtNum(rec.incoming_qty + rec.pending_inbound_qty)} ${rec.unit}`, note: 'Approved purchase orders and transfers on the way.' },
@@ -47,8 +48,8 @@ function ReasoningModal({ rec, onClose, onCreate, canCreate }: { rec: Procuremen
       footer={<>
         <Button variant="secondary" onClick={onClose}>Close</Button>
         {rec.status === 'DEFERRED_TO_REDISTRIBUTION'
-          ? <Link to="/redistribution" className="inline-flex h-9 items-center rounded-md bg-navy-900 px-3.5 text-sm font-medium text-white hover:bg-navy-800">See transfer suggestions</Link>
-          : <Button disabled={!canCreate} onClick={onCreate}>Create purchase order</Button>}
+          ? <Link to="/redistribution" className="inline-flex h-9 items-center rounded-md bg-action px-3.5 text-sm font-medium text-white hover:bg-action-hover">See transfer suggestions</Link>
+          : <Button disabled={!canCreate} onClick={onCreate}>{isManager ? 'Request purchase' : 'Create purchase order'}</Button>}
       </>}>
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-slate-700">{rec.reason}</p>
@@ -230,6 +231,7 @@ function ReceiveModal({ po, onClose, onDone }: { po: PurchaseOrder; onClose: () 
 /* ------------------------------------------------------------------ purchase orders tab */
 function OrdersTab({ orders, reload }: { orders: ReturnType<typeof useQuery<{ items: PurchaseOrder[]; total: number }>>; reload: () => void }) {
   const toast = useToast()
+  const { isManager } = useAuth()
   const [status, setStatus] = useState<POStatus | 'ALL'>('ALL')
   const [q, setQ] = useState('')
   const [approving, setApproving] = useState<PurchaseOrder | null>(null)
@@ -302,8 +304,10 @@ function OrdersTab({ orders, reload }: { orders: ReturnType<typeof useQuery<{ it
           <SearchInput value={q} onChange={setQ} placeholder="Search PO, medicine or supplier" className="w-full sm:ml-auto sm:w-64" />
         </div>
         {orders.error && !orders.data ? <ErrorState message={orders.error} onRetry={orders.reload} /> : (
-          <DataTable columns={columns} rows={rows} rowKey={(p) => p.id} loading={orders.loading} pageSize={12} initialSort={{ key: 'po', dir: 'desc' }}
-            empty={{ title: 'No purchase orders', description: status === 'ALL' ? 'Create one from the Recommendations tab.' : 'No purchase orders have this status.' }} />
+          <DataTable columns={isManager ? columns.filter((c) => c.key !== 'cost' && c.key !== 'supplier') : columns} rows={rows} rowKey={(p) => p.id} loading={orders.loading} pageSize={12} initialSort={{ key: 'po', dir: 'desc' }}
+            empty={isManager
+              ? { title: 'No purchase requests', description: status === 'ALL' ? 'Requests you send for approval appear here.' : 'No request has this status.' }
+              : { title: 'No purchase orders', description: status === 'ALL' ? 'Create one from the Recommendations tab.' : 'No purchase orders have this status.' }} />
         )}
       </Card>
 
@@ -322,13 +326,160 @@ function OrdersTab({ orders, reload }: { orders: ReturnType<typeof useQuery<{ it
   )
 }
 
+/* ------------------------------------------------------------------ inventory manager */
+
+/** A purchase request can only be made where the system recommends buying and none is already open. */
+const canRequest = (r: ProcurementRec) => r.status !== 'DEFERRED_TO_REDISTRIBUTION' && r.recommended_quantity > 0 && r.open_purchase_orders.length === 0
+
+function RequestPurchaseModal({ options, initial, onClose, onCreated }: {
+  options: ProcurementRec[]; initial: ProcurementRec | null; onClose: () => void; onCreated: (po: PurchaseOrder) => void
+}) {
+  const [key, setKey] = useState(initial ? recKey(initial) : '')
+  const [qty, setQty] = useState(initial ? String(initial.recommended_quantity) : '')
+  const [note, setNote] = useState('')
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const rec = options.find((r) => recKey(r) === key)
+  const n = Number(qty)
+  const medicineError = rec ? '' : 'Choose a medicine.'
+  const qtyError = !qty.trim() || !Number.isInteger(n) || n < 1 ? 'Enter a whole number of at least 1.' : ''
+
+  const choose = (k: string) => {
+    setKey(k); setError('')
+    setQty(String(options.find((r) => recKey(r) === k)?.recommended_quantity ?? ''))
+  }
+
+  const submit = async () => {
+    setTried(true)
+    if (!rec || qtyError) return
+    setBusy(true); setError('')
+    try {
+      onCreated(await api.createOrder({
+        hospital_id: rec.hospital_id, medicine_id: rec.medicine_id, quantity: n,
+        priority: rec.priority === 'SAFE' ? 'LOW' : rec.priority, reason: note.trim(),
+      }))
+    } catch (e) {
+      setError(errMsg(e))
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <Modal open onClose={() => { if (!busy) onClose() }} size="md" title="Request a purchase" subtitle="Your Hospital Administrator approves it before anything is ordered."
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button loading={busy} disabled={options.length === 0} onClick={submit}>Submit purchase request</Button></>}>
+      <div className="space-y-4">
+        {options.length === 0 ? <Notice tone="info">No medicine can be requested right now. Either nothing needs buying, a request is already open, or another hospital can supply it.</Notice> : (
+          <>
+            <Field label="Medicine" required error={tried ? medicineError : ''}>
+              <Select value={key} onChange={(e) => choose(e.target.value)}>
+                <option value="">Select a medicine</option>
+                {options.map((r) => <option key={recKey(r)} value={recKey(r)}>{r.medicine_name}</option>)}
+              </Select>
+            </Field>
+            {rec && (
+              <dl className="grid grid-cols-3 gap-3 rounded-md bg-surface p-3 text-sm">
+                <div><dt className="text-xs text-muted">In stock</dt><dd className="font-medium">{fmtNum(rec.usable_stock)} {rec.unit}</dd></div>
+                <div><dt className="text-xs text-muted">Runs out</dt><dd className="font-medium">{rec.stockout_date ? fmtDate(rec.stockout_date) : 'Not soon'}</dd></div>
+                <div><dt className="text-xs text-muted">Suggested</dt><dd className="font-medium">{fmtNum(rec.recommended_quantity)} {rec.unit}</dd></div>
+              </dl>
+            )}
+            <Field label="Required quantity" required error={tried && rec ? qtyError : ''} hint="Starts at the suggested quantity.">
+              <Input type="number" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+            </Field>
+            <Field label="Note"><Textarea value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="Optional, for your administrator" /></Field>
+          </>
+        )}
+        {error && <Notice tone="danger" title="The request was not accepted">{error}</Notice>}
+      </div>
+    </Modal>
+  )
+}
+
+function ManagerProcurement() {
+  const toast = useToast()
+  const [params] = useSearchParams()
+  const recs = useQuery(() => api.procurement(), [])
+  const orders = useQuery(() => api.orders(), [])
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'orders' ? 'orders' : 'recs')
+  const [q, setQ] = useState('')
+  const [why, setWhy] = useState<ProcurementRec | null>(null)
+  const [requesting, setRequesting] = useState<{ rec: ProcurementRec | null } | null>(null)
+
+  const items = recs.data?.items ?? []
+  const term = q.trim().toLowerCase()
+  const rows = items.filter((r) => !term || `${r.medicine_name} ${r.medicine_code}`.toLowerCase().includes(term))
+
+  const columns: Column<ProcurementRec>[] = [
+    { key: 'medicine', header: 'Medicine', sortValue: (r) => r.medicine_name.toLowerCase(), className: 'min-w-[170px]', render: (r) => <div><p className="font-medium text-ink">{r.medicine_name}</p><p className="text-xs text-muted">{r.medicine_code}</p></div> },
+    { key: 'stock', header: 'In stock', align: 'right', sortValue: (r) => r.usable_stock, render: (r) => <span>{fmtNum(r.usable_stock)} <span className="text-xs text-muted">{r.unit}</span></span> },
+    { key: 'out', header: 'Runs out', sortValue: (r) => r.stockout_date, render: (r) => (r.stockout_date ? <span className="whitespace-nowrap">{fmtDate(r.stockout_date)}</span> : <span className="text-muted">Not soon</span>) },
+    {
+      key: 'buy', header: 'Suggested purchase', align: 'right', sortValue: (r) => r.recommended_quantity,
+      render: (r) => (
+        <div>
+          <p className={r.recommended_quantity > 0 ? 'font-semibold text-ink' : 'text-muted'}>{fmtNum(r.recommended_quantity)}</p>
+          {r.redistribution_potential > 0 && <p className="text-xs text-muted">{fmtNum(r.redistribution_potential)} via transfer</p>}
+        </div>
+      ),
+    },
+    { key: 'priority', header: 'Priority', sortValue: (r) => ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'SAFE'].indexOf(r.priority), render: (r) => <RiskBadge risk={r.priority} /> },
+    {
+      key: 'act', header: <span className="sr-only">Actions</span>, align: 'right',
+      render: (r) => (
+        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <Button size="sm" variant="ghost" icon={<Info className="h-4 w-4" />} aria-label="Why this quantity" title="See how this quantity was worked out" onClick={() => setWhy(r)} />
+          {r.open_purchase_orders.length > 0 ? <button className="whitespace-nowrap text-xs font-medium text-brand-700 hover:underline" onClick={() => setTab('orders')}>Already requested</button>
+            : canRequest(r) ? <Button size="sm" className="whitespace-nowrap" onClick={() => setRequesting({ rec: r })}>Request purchase</Button>
+              : <Link to="/redistribution" className="whitespace-nowrap text-xs font-medium text-brand-700 hover:underline">Ask for a transfer</Link>}
+        </div>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Procurement" description="Medicines running short and what the system suggests buying. Requests can only follow these suggestions."
+        actions={<Button icon={<ShoppingCart className="h-4 w-4" />} onClick={() => setRequesting({ rec: null })}>Request a purchase</Button>} />
+      <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+        { key: 'recs', label: 'Shortages and suggestions', count: recs.data?.summary.total },
+        { key: 'orders', label: 'Purchase requests', count: orders.data?.total },
+      ]} />
+      {tab === 'recs' ? (
+        <Card pad={false}>
+          <div className="border-b border-line p-3"><SearchInput value={q} onChange={setQ} placeholder="Search medicine" className="w-full sm:w-64" /></div>
+          {recs.error && !recs.data ? <ErrorState message={recs.error} onRetry={recs.reload} /> : (
+            <DataTable columns={columns} rows={rows} rowKey={recKey} loading={recs.loading} pageSize={12} onRowClick={setWhy} initialSort={{ key: 'priority', dir: 'asc' }}
+              empty={{ title: 'Nothing needs buying', description: 'Current stock, requests already sent, incoming supply and possible transfers cover the forecast demand.' }} />
+          )}
+        </Card>
+      ) : <OrdersTab orders={orders} reload={() => { orders.reload(); recs.reload() }} />}
+
+      {why && <ReasoningModal rec={why} onClose={() => setWhy(null)} canCreate={canRequest(why)} onCreate={() => { const r = why; setWhy(null); setRequesting({ rec: r }) }} />}
+      {requesting && (
+        <RequestPurchaseModal options={items.filter(canRequest)} initial={requesting.rec} onClose={() => setRequesting(null)}
+          onCreated={(po) => {
+            toast.success(`${po.po_number} sent for approval.`)
+            setRequesting(null); setTab('orders'); orders.reload(); recs.reload()
+          }} />
+      )}
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ page */
 export default function ProcurementPage() {
-  const { canEditHospital } = useAuth()
+  const { isManager } = useAuth()
+  return isManager ? <ManagerProcurement /> : <ProcurementPlanning />
+}
+
+function ProcurementPlanning() {
+  const { canEditHospital, isHospitalAdmin } = useAuth()
+  const [params] = useSearchParams()
   const toast = useToast()
   const recs = useQuery(() => api.procurement(), [])
   const orders = useQuery(() => api.orders(), [])
-  const [tab, setTab] = useState<Tab>('recs')
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'orders' ? 'orders' : 'recs')
   const [q, setQ] = useState('')
   const [hospital, setHospital] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -408,35 +559,38 @@ export default function ProcurementPage() {
     },
   ]
 
+  // The administrator's table keeps to what is needed to decide; the working is in "Why this quantity".
+  const shownColumns = isHospitalAdmin ? columns.filter((c) => c.key !== 'demand' && c.key !== 'req') : columns
+
   return (
     <div className="space-y-5">
       <PageHeader title="Procurement Planning"
         description="Plan purchases from forecast demand. Quantities are reduced when other hospitals can share stock, and duplicate orders are blocked." />
 
-      <Notice tone="info">Every purchase order needs human approval. MedStock AI only suggests quantities and dates; it never places an order by itself.</Notice>
+      {!isHospitalAdmin && <Notice tone="info">Every purchase order needs human approval. MedStock AI only suggests quantities and dates; it never places an order by itself.</Notice>}
 
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'recs', label: 'Recommendations', count: summary?.total },
-        { key: 'orders', label: 'Purchase orders', count: orders.data?.total },
+        { key: 'recs', label: isHospitalAdmin ? 'Suggested purchases' : 'Recommendations', count: summary?.total },
+        { key: 'orders', label: isHospitalAdmin ? 'Purchase requests' : 'Purchase orders', count: orders.data?.total },
       ]} />
 
       {tab === 'recs' && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {!isHospitalAdmin && <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <StatCard label="Recommendations" value={summary ? fmtNum(summary.total) : '-'} icon={ClipboardList} tone="navy" />
             <StatCard label="Purchase needed" value={summary ? fmtNum(summary.to_order) : '-'} icon={ShoppingCart} tone="blue" />
             <StatCard label="Covered by transfers" value={summary ? fmtNum(summary.deferred) : '-'} icon={Shuffle} tone="green" hint="Not bought: other hospitals can supply" />
             <StatCard label="Estimated cost" value={summary ? fmtInr(summary.estimated_cost, true) : '-'} icon={Wallet} tone="grey" />
             <StatCard label="Order now" value={summary ? fmtNum(summary.order_now) : '-'} icon={AlarmClock} tone={summary && summary.order_now > 0 ? 'red' : 'grey'} hint="Order date is today or earlier" />
-          </div>
+          </div>}
 
           {pendingPOs > 0 && (
-            <Notice tone="warn">{pendingPOs} purchase {pendingPOs === 1 ? 'order is' : 'orders are'} waiting for approval. <button className="font-medium underline" onClick={() => setTab('orders')}>Review purchase orders</button></Notice>
+            <Notice tone="warn">{pendingPOs} purchase {isHospitalAdmin ? (pendingPOs === 1 ? 'request is' : 'requests are') : (pendingPOs === 1 ? 'order is' : 'orders are')} waiting for approval. <button className="font-medium underline" onClick={() => setTab('orders')}>{isHospitalAdmin ? 'Review requests' : 'Review purchase orders'}</button></Notice>
           )}
 
           <Card pad={false}>
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-              <SearchInput value={q} onChange={setQ} placeholder="Search medicine or hospital" className="w-full sm:w-64" />
+              <SearchInput value={q} onChange={setQ} placeholder={multi ? 'Search medicine or hospital' : 'Search medicine'} className="w-full sm:w-64" />
               {multi && (
                 <Select value={hospital} onChange={(e) => setHospital(e.target.value)} className="w-full sm:w-56" aria-label="Filter by hospital">
                   <option value="">All hospitals</option>
@@ -455,7 +609,7 @@ export default function ProcurementPage() {
               </FilterBar>
             </div>
             {recs.error && !recs.data ? <ErrorState message={recs.error} onRetry={recs.reload} /> : (
-              <DataTable columns={columns} rows={rows} rowKey={recKey} loading={recs.loading} pageSize={12} onRowClick={setWhy}
+              <DataTable columns={shownColumns} rows={rows} rowKey={recKey} loading={recs.loading} pageSize={12} onRowClick={setWhy}
                 initialSort={{ key: 'priority', dir: 'asc' }}
                 empty={{ title: 'No procurement needed', description: 'Current stock, incoming supply and possible transfers already cover forecast demand.' }} />
             )}

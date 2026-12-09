@@ -1,10 +1,12 @@
 import { Check, PackageCheck, Truck, X, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api } from '../services/api'
 import type { Transfer } from '../types'
 import { errMsg, fmtDate, fmtNum } from '../utils/format'
+import { ReceiveCheckModal } from './ReceiveCheckModal'
 import { Button, ConfirmModal, Modal, Notice, ReasonModal, TransferBadge, Textarea, type Column, DataTable } from './ui'
 
 type Action = 'approve' | 'reject' | 'dispatch' | 'receive'
@@ -27,6 +29,7 @@ export const describeTransfer = (t: Transfer) =>
  */
 export function TransferActionButtons({ transfer, onDone, compact = true }: { transfer: Transfer; onDone: (t: Transfer) => void; compact?: boolean }) {
   const toast = useToast()
+  const { isManager } = useAuth()
   const [open, setOpen] = useState<Action | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -69,7 +72,8 @@ export function TransferActionButtons({ transfer, onDone, compact = true }: { tr
     // Stops row clicks from navigating when a button or modal inside a table row is used.
     <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
       {actions.map((a) => {
-        const m = META[a]
+        // The store keeper's word for dispatch is "send".
+        const m = isManager && a === 'dispatch' ? { ...META[a], short: 'Send', long: 'Send transfer' } : META[a]
         const Icon = m.icon
         return (
           <Button key={a} size={compact ? 'sm' : 'md'} variant={m.variant} onClick={() => show(a)}
@@ -106,7 +110,8 @@ export function TransferActionButtons({ transfer, onDone, compact = true }: { tr
         message={<>{summary}
           <p className="mt-2">Confirm only when the medicines have physically left {transfer.source.name}. Stock is deducted from its inventory now, batch by batch, earliest expiry first.</p>{err}</>} />
 
-      <ConfirmModal open={open === 'receive'} onClose={close} onConfirm={() => run('receive')} loading={busy}
+      {isManager && open === 'receive' && <ReceiveCheckModal transfer={transfer} onClose={() => setOpen(null)} onDone={(t) => { setOpen(null); onDone(t) }} />}
+      <ConfirmModal open={!isManager && open === 'receive'} onClose={close} onConfirm={() => run('receive')} loading={busy}
         title={`Confirm receipt of ${transfer.reference}`} confirmLabel="Confirm receipt"
         message={<>{summary}
           <p className="mt-2">Confirm only when {transfer.destination.name} has received and checked the medicines. The stock is added to its inventory with the original batch numbers and expiry dates.</p>{err}</>} />
@@ -122,15 +127,17 @@ const hospitalCell = (h: { name: string; city: string }): ReactNode => (
 )
 
 /** Transfer table shared by Transfer Management and the Smart Redistribution tabs. Row click opens the details page. */
-export function TransferTable({ rows, loading, onChanged, withActions = true, pageSize = 10, empty }: {
+export function TransferTable({ rows, loading, onChanged, withActions = true, pageSize = 10, empty, direction }: {
   rows: Transfer[]; loading?: boolean; onChanged: () => void; withActions?: boolean; pageSize?: number
+  /** Set when every row goes the same way for the viewer's hospital: that hospital's own column is left out. */
+  direction?: 'outgoing' | 'incoming'
   empty?: { title: string; description?: ReactNode }
 }) {
   const nav = useNavigate()
   const columns: Column<Transfer>[] = [
     { key: 'reference', header: 'Transfer ID', sortValue: (t) => t.reference, render: (t) => <span className="font-medium text-brand-700">{t.reference}</span> },
-    { key: 'source', header: 'Source hospital', sortValue: (t) => t.source.name, render: (t) => hospitalCell(t.source) },
-    { key: 'destination', header: 'Destination hospital', sortValue: (t) => t.destination.name, render: (t) => hospitalCell(t.destination) },
+    ...(direction === 'outgoing' ? [] : [{ key: 'source', header: direction ? 'From hospital' : 'Source hospital', sortValue: (t: Transfer) => t.source.name, render: (t: Transfer) => hospitalCell(t.source) }]),
+    ...(direction === 'incoming' ? [] : [{ key: 'destination', header: direction ? 'To hospital' : 'Destination hospital', sortValue: (t: Transfer) => t.destination.name, render: (t: Transfer) => hospitalCell(t.destination) }]),
     {
       key: 'medicine', header: 'Medicine', sortValue: (t) => t.medicine.name,
       render: (t) => <div><p className="text-ink">{t.medicine.name}</p><p className="text-xs text-muted">{t.medicine.code}</p></div>,
@@ -142,7 +149,13 @@ export function TransferTable({ rows, loading, onChanged, withActions = true, pa
   if (withActions) {
     columns.push({
       key: 'actions', header: 'Actions',
-      render: (t) => (t.actions.length ? <TransferActionButtons transfer={t} onDone={onChanged} /> : <span className="text-muted">-</span>),
+      render: (t) => {
+        if (t.actions.length) return <TransferActionButtons transfer={t} onDone={onChanged} />
+        const waiting = direction === 'incoming'
+          ? (t.status === 'PENDING' ? 'Sender must approve' : t.status === 'APPROVED' ? 'Sender must dispatch' : '')
+          : t.status === 'PENDING' ? 'Waiting for approval' : t.status === 'DISPATCHED' ? 'On the way' : ''
+        return <span className="text-xs text-muted">{waiting || '-'}</span>
+      },
     })
   }
   return (

@@ -6,11 +6,11 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'subtl
 type Size = 'sm' | 'md'
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-navy-900 text-white hover:bg-navy-800 disabled:bg-slate-300',
+  primary: 'bg-action text-white hover:bg-action-hover disabled:bg-slate-300',
   secondary: 'border border-line-strong bg-white text-ink hover:bg-surface disabled:text-slate-400',
   ghost: 'text-muted hover:bg-slate-100 hover:text-ink disabled:text-slate-300',
   danger: 'bg-crit-500 text-white hover:bg-crit-700 disabled:bg-slate-300',
-  success: 'bg-ok-500 text-white hover:bg-ok-700 disabled:bg-slate-300',
+  success: 'bg-approve text-white hover:bg-approve-hover disabled:bg-slate-300',
   subtle: 'bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:text-slate-400',
 }
 

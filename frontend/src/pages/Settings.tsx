@@ -1,7 +1,8 @@
 import clsx from 'clsx'
-import { Plus, RotateCcw } from 'lucide-react'
+import { Pencil, Plus, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { HospitalFormModal } from '../components/HospitalShared'
 import {
   Button, Card, CardHeader, ConfirmModal, DataTable, ErrorState, Field, FilterBar, Hint, Input, KeyValue,
   Modal, Notice, PageHeader, Pill, SearchInput, Select, Skeleton, Tabs, type Column,
@@ -13,18 +14,37 @@ import { api } from '../services/api'
 import type { AuditEntry, ConfigItem, Role, User } from '../types'
 import { ROLE_LABEL, errMsg, fmtDate, fmtDateTime, fmtNum } from '../utils/format'
 
-type TabKey = 'profile' | 'params' | 'users' | 'audit' | 'status'
+type TabKey = 'profile' | 'password' | 'hospital' | 'params' | 'users' | 'audit' | 'status'
 
 const ROLE_HELP: Record<Role, string> = {
   SUPER_ADMIN: 'Can see every hospital, manage users and system parameters, and approve transfers and purchases anywhere.',
-  HOSPITAL_ADMIN: "Can manage your hospital's inventory and approve transfers and purchases that involve your hospital.",
-  INVENTORY_MANAGER: "Can update your hospital's inventory and record consumption. Approving transfers and purchases needs a Hospital Administrator.",
+  HOSPITAL_ADMIN: "Can manage your hospital's inventory, approve or reject transfers your hospital is sending, and approve or reject your hospital's purchase requests.",
+  INVENTORY_MANAGER: "Can manage your hospital's stock, record dispensing, send and receive medicines, and request transfers and purchases. Approving them needs a Hospital Administrator.",
 }
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /* ============================================================== Profile ====== */
 
-function ProfileTab() {
+function AccountCard() {
+  const { user } = useAuth()
+  if (!user) return null
+  return (
+    <Card>
+      <CardHeader title="Your account" />
+      <KeyValue items={[
+        { label: 'Name', value: user.full_name },
+        { label: 'Email', value: user.email },
+        { label: 'Role', value: ROLE_LABEL[user.role] },
+        { label: 'Hospital', value: user.hospital_name ?? 'All hospitals (network view)' },
+        { label: 'Last sign-in', value: user.last_login_at ? fmtDateTime(user.last_login_at) : 'This session' },
+        { label: 'Account type', value: user.is_demo ? 'Demo account' : 'Standard account' },
+      ]} />
+      <p className="mt-4 rounded-md bg-surface px-3 py-2 text-xs leading-relaxed text-muted">{ROLE_HELP[user.role]}</p>
+    </Card>
+  )
+}
+
+function PasswordCard() {
   const { user } = useAuth()
   const toast = useToast()
   const [current, setCurrent] = useState('')
@@ -57,38 +77,57 @@ function ProfileTab() {
 
   if (!user) return null
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <Card>
-        <CardHeader title="Your account" />
-        <KeyValue items={[
-          { label: 'Name', value: user.full_name },
-          { label: 'Email', value: user.email },
-          { label: 'Role', value: ROLE_LABEL[user.role] },
-          { label: 'Hospital', value: user.hospital_name ?? 'All hospitals (network view)' },
-          { label: 'Last sign-in', value: user.last_login_at ? fmtDateTime(user.last_login_at) : 'This session' },
-          { label: 'Account type', value: user.is_demo ? 'Demo account' : 'Standard account' },
-        ]} />
-        <p className="mt-4 rounded-md bg-surface px-3 py-2 text-xs leading-relaxed text-muted">{ROLE_HELP[user.role]}</p>
-      </Card>
+    <Card>
+      <CardHeader title="Change password" subtitle="Use at least 8 characters." />
+      {user.is_demo && <Notice tone="warn" className="mb-4">This is a shared demo account. Changing its password affects everyone who uses these demo credentials.</Notice>}
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <Field label="Current password" required error={tried ? errors.current : undefined}>
+          <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        </Field>
+        <Field label="New password" required error={tried ? errors.next : undefined}>
+          <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+        </Field>
+        <Field label="Confirm new password" required error={tried ? errors.confirm : undefined}>
+          <Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </Field>
+        {serverError && <p role="alert" className="rounded-md bg-crit-50 px-3 py-2 text-sm text-crit-700">{serverError}</p>}
+        <Button type="submit" loading={busy}>Update password</Button>
+      </form>
+    </Card>
+  )
+}
 
-      <Card>
-        <CardHeader title="Change password" subtitle="Use at least 8 characters." />
-        {user.is_demo && <Notice tone="warn" className="mb-4">This is a shared demo account. Changing its password affects everyone who uses these demo credentials.</Notice>}
-        <form onSubmit={submit} className="space-y-3" noValidate>
-          <Field label="Current password" required error={tried ? errors.current : undefined}>
-            <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-          </Field>
-          <Field label="New password" required error={tried ? errors.next : undefined}>
-            <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-          </Field>
-          <Field label="Confirm new password" required error={tried ? errors.confirm : undefined}>
-            <Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          </Field>
-          {serverError && <p role="alert" className="rounded-md bg-crit-50 px-3 py-2 text-sm text-crit-700">{serverError}</p>}
-          <Button type="submit" loading={busy}>Update password</Button>
-        </form>
-      </Card>
-    </div>
+function ProfileTab() {
+  return <div className="grid gap-5 lg:grid-cols-2"><AccountCard /><PasswordCard /></div>
+}
+
+/* ====================================================== Hospital information ===== */
+
+function HospitalTab() {
+  const { user } = useAuth()
+  const id = user?.hospital_id ?? 0
+  const q = useQuery(() => api.hospital(id), [id])
+  const [editing, setEditing] = useState(false)
+  const h = q.data
+
+  if (q.error && !h) return <Card><ErrorState message={q.error} onRetry={q.reload} /></Card>
+  if (!h) return <Card><Skeleton className="h-40" /></Card>
+  return (
+    <Card className="max-w-3xl">
+      <CardHeader title={h.name} subtitle="Details other hospitals and transfer estimates rely on."
+        action={<Button variant="secondary" size="sm" icon={<Pencil className="h-3.5 w-3.5" />} onClick={() => setEditing(true)}>Edit hospital</Button>} />
+      <KeyValue items={[
+        { label: 'MedStock Hospital ID', value: h.code },
+        { label: 'Type', value: h.hospital_type },
+        { label: 'Address', value: h.address || '-' },
+        { label: 'City', value: h.city || '-' },
+        { label: 'Contact person', value: h.contact_person || '-' },
+        { label: 'Phone', value: h.phone || '-' },
+        { label: 'Contact email', value: h.email || '-' },
+        { label: 'Bed capacity', value: fmtNum(h.bed_capacity) },
+      ]} />
+      <HospitalFormModal open={editing} hospital={h} isSuper={false} onClose={() => setEditing(false)} onSaved={() => q.reload()} />
+    </Card>
   )
 }
 
@@ -387,7 +426,7 @@ function AuditTab() {
 /* ============================================================== System status ==== */
 
 function StatusTab() {
-  const { isSuper } = useAuth()
+  const { isSuper, isManager } = useAuth()
   const toast = useToast()
   const status = useQuery(() => api.systemStatus(), [])
   const [confirm, setConfirm] = useState(false)
@@ -413,7 +452,7 @@ function StatusTab() {
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader title="System status" subtitle="Current environment and data freshness." />
+        <CardHeader title={isManager ? 'System information' : 'System status'} subtitle="Current environment and data freshness." />
         <KeyValue cols={3} items={[
           { label: 'Application', value: `${s.app} ${s.version}` },
           { label: 'Environment', value: s.demo_mode ? 'Demo' : 'Production' },
@@ -453,24 +492,38 @@ function StatusTab() {
 /* ================================================================== Page ======== */
 
 export default function SettingsPage() {
-  const { isSuper, isAdmin } = useAuth()
+  const { isSuper, isAdmin, isHospitalAdmin, isManager } = useAuth()
   const [sp, setSp] = useSearchParams()
 
   const tabs = useMemo(() => {
+    // The Hospital Administrator has no global settings or user management.
+    if (isHospitalAdmin) {
+      return [
+        { key: 'profile', label: 'My Profile' }, { key: 'password', label: 'Change Password' },
+        { key: 'hospital', label: 'Hospital Information' }, { key: 'audit', label: 'Activity History' },
+      ] as { key: TabKey; label: string }[]
+    }
+    if (isManager) {
+      return [
+        { key: 'profile', label: 'My Profile' }, { key: 'password', label: 'Change Password' }, { key: 'status', label: 'System Information' },
+      ] as { key: TabKey; label: string }[]
+    }
     const t: { key: TabKey; label: string }[] = [{ key: 'profile', label: 'Profile' }, { key: 'params', label: 'System parameters' }]
     if (isSuper) t.push({ key: 'users', label: 'Users' })
     if (isAdmin) t.push({ key: 'audit', label: 'Audit log' })
     t.push({ key: 'status', label: 'System status' })
     return t
-  }, [isSuper, isAdmin])
+  }, [isSuper, isAdmin, isHospitalAdmin, isManager])
 
   const tab = tabs.find((t) => t.key === sp.get('tab'))?.key ?? 'profile'
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Settings" description="Your account, the parameters behind the forecasts, users, the audit trail and system status. What you see depends on your role." />
+      <PageHeader title="Settings" description={isHospitalAdmin || isManager ? undefined : 'Your account, the parameters behind the forecasts, users, the audit trail and system status. What you see depends on your role.'} />
       <Tabs<TabKey> tabs={tabs} value={tab} onChange={(k) => setSp({ tab: k }, { replace: true })} />
-      {tab === 'profile' && <ProfileTab />}
+      {tab === 'profile' && (isHospitalAdmin || isManager ? <div className="max-w-3xl"><AccountCard /></div> : <ProfileTab />)}
+      {tab === 'password' && <div className="max-w-md"><PasswordCard /></div>}
+      {tab === 'hospital' && <HospitalTab />}
       {tab === 'params' && <ParamsTab />}
       {tab === 'users' && isSuper && <UsersTab />}
       {tab === 'audit' && isAdmin && <AuditTab />}

@@ -45,6 +45,12 @@
   --color-crit-500: #d65b5b;
   --color-crit-700: #a53f3f;
 
+  /* Buttons: navy and green by default; the hospital staff theme below uses blue and teal */
+  --color-action: #183153;
+  --color-action-hover: #223f66;
+  --color-approve: #32856a;
+  --color-approve-hover: #25694f;
+
   --shadow-card: 0 1px 2px rgb(24 49 83 / 0.04);
   --shadow-pop: 0 8px 28px rgb(24 49 83 / 0.14);
 }
@@ -92,6 +98,16 @@
 @media (prefers-reduced-motion: reduce) {
   .rise, .skeleton::after { animation: none; }
 }
+
+/* Hospital staff (administrator and inventory manager): blue and teal actions, no decorative motion */
+:root:is([data-role="HOSPITAL_ADMIN"], [data-role="INVENTORY_MANAGER"]) {
+  --color-action: #2d6199;
+  --color-action-hover: #254f7d;
+  --color-approve: #0f7c82;
+  --color-approve-hover: #0b6368;
+}
+:root:is([data-role="HOSPITAL_ADMIN"], [data-role="INVENTORY_MANAGER"]) .rise,
+:root:is([data-role="HOSPITAL_ADMIN"], [data-role="INVENTORY_MANAGER"]) .skeleton::after { animation: none; }
 
 /* Leaflet polish */
 .leaflet-container { font-family: var(--font-sans); border-radius: 0.5rem; }

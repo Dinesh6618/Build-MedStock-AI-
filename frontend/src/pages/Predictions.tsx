@@ -7,6 +7,7 @@ import {
   Button, Card, CardHeader, ConfidenceBadge, DataTable, Disclosure, EmptyState, ErrorState, FilterBar, Hint, KeyValue, Modal, Notice,
   PageHeader, RiskBadge, SearchInput, Segmented, Select, Skeleton, Spinner, type Column,
 } from '../components/ui'
+import { useAuth } from '../context/AuthContext'
 import { useQuery } from '../hooks/useApi'
 import { api } from '../services/api'
 import type { Prediction, PredictionDetail, Risk } from '../types'
@@ -192,7 +193,12 @@ function ExplanationBody({ row }: { row: Prediction }) {
   )
 }
 
+const MANAGER_HEADINGS: Record<string, string> = {
+  medicine: 'Medicine name', stock: 'Current quantity', avg: 'Daily usage', days: 'Estimated days remaining', risk: 'Risk status',
+}
+
 export default function PredictionsPage() {
+  const { isManager } = useAuth()
   const preds = useQuery(() => api.predictions(), [])
   const [risk, setRisk] = useState<RiskFilter>('ALL')
   const [q, setQ] = useState('')
@@ -270,6 +276,10 @@ export default function PredictionsPage() {
     },
   ]
 
+  const shown = isManager
+    ? columns.filter((c) => c.key !== 'date').map((c) => (MANAGER_HEADINGS[c.key] ? { ...c, header: MANAGER_HEADINGS[c.key], hideOnMobile: false } : c))
+    : columns
+
   const byRisk = data?.summary.by_risk
   const options: { key: RiskFilter; label: string; count?: number }[] = [
     { key: 'ALL', label: 'All', count: data?.summary.total },
@@ -301,7 +311,7 @@ export default function PredictionsPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-          <SearchInput value={q} onChange={setQ} placeholder="Search medicine or hospital" className="w-full sm:w-64" />
+          <SearchInput value={q} onChange={setQ} placeholder={multi ? 'Search medicine or hospital' : 'Search medicine'} className="w-full sm:w-64" />
           {multi && (
             <Select value={hospital} onChange={(e) => setHospital(e.target.value)} className="w-full sm:w-56" aria-label="Filter by hospital">
               <option value="">All hospitals</option>
@@ -318,7 +328,7 @@ export default function PredictionsPage() {
         </div>
 
         {preds.error && !data ? <ErrorState message={preds.error} onRetry={preds.reload} /> : (
-          <DataTable columns={columns} rows={rows} rowKey={keyOf} loading={preds.loading} pageSize={12}
+          <DataTable columns={shown} rows={rows} rowKey={keyOf} loading={preds.loading} pageSize={12}
             initialSort={{ key: 'risk', dir: 'asc' }} onRowClick={setSel}
             empty={{ title: 'No medicines match these filters', description: 'Try a different risk level or clear the filters.' }} />
         )}

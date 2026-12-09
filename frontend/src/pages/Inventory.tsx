@@ -13,7 +13,7 @@ import { useToast } from '../context/ToastContext'
 import { useDebounced, useQuery } from '../hooks/useApi'
 import { api } from '../services/api'
 import type { Batch, Movement, StockRow } from '../types'
-import { RISK_ORDER, errMsg, fmtDate, fmtDateTime, fmtInr, fmtNum } from '../utils/format'
+import { MOVEMENT_LABEL, RISK_ORDER, errMsg, fmtDate, fmtDateTime, fmtInr, fmtNum } from '../utils/format'
 
 type Tab = 'stock' | 'batches' | 'movements'
 type ExpiryFilter = 'ALL' | 'EXPIRED' | 'D30' | 'D60' | 'LATER'
@@ -42,11 +42,6 @@ const batchMatchesExpiry = (b: Batch, f: ExpiryFilter) => {
   return d > 60
 }
 
-const MOVEMENT_LABEL: Record<string, string> = {
-  RECEIPT: 'Stock received', IMPORT: 'CSV import', ADJUSTMENT: 'Stock correction', CONSUMPTION: 'Dispensed', TRANSFER_OUT: 'Transfer out',
-  TRANSFER_IN: 'Transfer in', WRITE_OFF: 'Write-off', DEACTIVATE: 'Batch deactivated', REACTIVATE: 'Batch reactivated',
-}
-
 function ExpiryCell({ date, days }: { date: string | null; days: number | null }) {
   if (!date || days === null) return <span className="text-muted">-</span>
   const text = days < 0 ? `Expired ${-days} day${days === -1 ? '' : 's'} ago` : days === 0 ? 'Expires today' : `${days} day${days === 1 ? '' : 's'} left`
@@ -73,12 +68,12 @@ type ModalState =
   | { kind: 'reactivate'; batch: Batch }
 
 export default function Inventory() {
-  const { canEditHospital } = useAuth()
+  const { canEditHospital, isManager } = useAuth()
   const toast = useToast()
   const loc = useLocation()
   const initial = new URLSearchParams(loc.search)
 
-  const [tab, setTab] = useState<Tab>('stock')
+  const [tab, setTab] = useState<Tab>(initial.get('tab') === 'movements' ? 'movements' : 'stock')
   const [search, setSearch] = useState(initial.get('q') ?? '')
   const [hospitalId, setHospitalId] = useState(initial.get('hospital') ?? '')
   const [category, setCategory] = useState('')
@@ -106,7 +101,21 @@ export default function Inventory() {
     ? api.movements({ hospital_id: hospitalId, movement_type: moveType, limit: 300 })
     : null), [tab, hospitalId, moveType])
 
-  const refresh = () => { stockAll.reload(); batches.reload(); moves.reload() }
+  // The manager's stock table also names the batch to use next, which only the batch list knows.
+  const lots = useQuery(async () => (isManager ? api.batches({ limit: 1000 }) : null), [isManager])
+
+  const refresh = () => { stockAll.reload(); batches.reload(); moves.reload(); lots.reload() }
+  const lotsByMedicine = useMemo(() => {
+    const m = new Map<number, Batch[]>()
+    for (const b of lots.data?.items ?? []) {
+      if (!b.is_active || b.quantity <= 0) continue
+      m.set(b.medicine_id, [...(m.get(b.medicine_id) ?? []), b])
+    }
+    m.forEach((list) => list.sort((a, b) => a.expiry_date.localeCompare(b.expiry_date)))
+    return m
+  }, [lots.data])
+  /** First Expiry, First Out: the earliest-expiring batch that can still be dispensed. */
+  const nextBatch = (r: StockRow) => (lotsByMedicine.get(r.medicine_id) ?? []).find((b) => b.days_to_expiry >= 0 && b.available > 0)
 
   const stockRows = useMemo(() => stockAll.data?.items ?? [], [stockAll.data])
   const categories = stockAll.data?.categories ?? []
@@ -131,6 +140,13 @@ export default function Inventory() {
   const close = () => setModal(null)
 
   const openBatches = (r: StockRow) => { setTab('batches'); setSearch(r.medicine_name); setHospitalId(String(r.hospital_id)); setCategory(''); setBatchStatus(''); setExpiry('ALL') }
+
+  const adjustStock = (r: StockRow) => {
+    const list = lotsByMedicine.get(r.medicine_id) ?? []
+    if (list.length === 1) { setModal({ kind: 'adjust', batch: list[0] }); return }
+    openBatches(r)
+    toast.info(list.length ? 'Choose the batch to adjust, then open Actions.' : 'This medicine has no batch to adjust. Use Add stock instead.')
+  }
 
   const doDeactivate = async (reason: string) => {
     if (modal?.kind !== 'deactivate') return
@@ -194,6 +210,42 @@ export default function Inventory() {
     },
   ]
 
+  const managerColumns: Column<StockRow>[] = [
+    { ...stockColumns[0], header: 'Medicine name' },
+    ...stockColumns.filter((c) => c.key === 'qty' || c.key === 'min'),
+    {
+      key: 'batch', header: <span title="The batch that is dispensed first because it expires first">Batch number</span>,
+      sortValue: (r) => nextBatch(r)?.batch_number ?? null,
+      render: (r) => {
+        const b = nextBatch(r)
+        const others = (lotsByMedicine.get(r.medicine_id)?.length ?? 0) - (b ? 1 : 0)
+        return (
+          <div className="whitespace-nowrap">
+            <p className="font-mono text-[13px]">{b?.batch_number ?? '-'}</p>
+            {others > 0 && <button className="text-xs font-medium text-brand-700 hover:underline" onClick={() => openBatches(r)}>+{others} more {others === 1 ? 'batch' : 'batches'}</button>}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'expiry', header: 'Expiry date', sortValue: (r) => nextBatch(r)?.expiry_date ?? null,
+      render: (r) => { const b = nextBatch(r); return <ExpiryCell date={b?.expiry_date ?? null} days={b?.days_to_expiry ?? null} /> },
+    },
+    ...stockColumns.filter((c) => c.key === 'status'),
+    {
+      key: 'actions', header: <span className="sr-only">Actions</span>, align: 'right',
+      render: (r) => (
+        <RowMenu label={`Actions for ${r.medicine_name}`} items={[
+          { label: 'Add stock', icon: PackagePlus, onClick: () => setModal({ kind: 'add', defaults: { hospital_id: r.hospital_id, medicine_id: r.medicine_id } }) },
+          { label: 'Record dispensing', icon: Syringe, onClick: () => setModal({ kind: 'dispense', defaults: { hospital_id: r.hospital_id, medicine_id: r.medicine_id } }) },
+          { label: 'Adjust stock', icon: ArrowUpDown, onClick: () => adjustStock(r) },
+          { label: 'Set min / max stock', icon: SlidersHorizontal, onClick: () => setModal({ kind: 'levels', row: r }) },
+          { label: 'View batches', icon: Layers, onClick: () => openBatches(r) },
+        ]} />
+      ),
+    },
+  ]
+
   const batchColumns: Column<Batch>[] = [
     {
       key: 'medicine', header: 'Medicine', sortValue: (b) => b.medicine_name.toLowerCase(),
@@ -226,7 +278,7 @@ export default function Inventory() {
       render: (b) => {
         if (!canEditHospital(b.hospital_id)) return null
         const items: MenuItem[] = []
-        if (b.is_active) items.push({ label: 'Update stock', icon: ArrowUpDown, onClick: () => setModal({ kind: 'adjust', batch: b }) })
+        if (b.is_active) items.push({ label: isManager ? 'Adjust stock' : 'Update stock', icon: ArrowUpDown, onClick: () => setModal({ kind: 'adjust', batch: b }) })
         items.push({ label: 'Edit batch details', icon: Pencil, onClick: () => setModal({ kind: 'editBatch', batch: b }) })
         items.push(b.is_active
           ? { label: 'Deactivate batch', icon: PowerOff, danger: true, disabled: b.reserved > 0, title: b.reserved > 0 ? 'Reserved for an approved transfer' : undefined, onClick: () => setModal({ kind: 'deactivate', batch: b }) }
@@ -262,12 +314,14 @@ export default function Inventory() {
   return (
     <div className="space-y-5">
       <PageHeader title="Medicine Inventory"
-        description="Stock held at each hospital, by medicine and by batch. Changes you make here are recorded in the movement history."
+        description={isManager
+          ? 'Dispensing always uses the batch that expires first (FEFO). Use Actions on a row to adjust stock or set the minimum and maximum.'
+          : `${multi ? 'Stock held at each hospital' : "Your hospital's stock"}, by medicine and by batch. Changes you make here are recorded in the movement history.`}
         actions={writable.length > 0 && (
           <>
             <Button variant="secondary" icon={<Upload className="h-4 w-4" />} onClick={() => setModal({ kind: 'import' })}>Import CSV</Button>
             <Button variant="secondary" icon={<Syringe className="h-4 w-4" />} onClick={() => setModal({ kind: 'dispense' })}>Record dispensing</Button>
-            <Button icon={<Plus className="h-4 w-4" />} onClick={() => setModal({ kind: 'add' })}>Add medicine / batch</Button>
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => setModal({ kind: 'add' })}>{isManager ? 'Add stock' : 'Add medicine / batch'}</Button>
           </>
         )} />
 
@@ -339,9 +393,9 @@ export default function Inventory() {
           </div>
 
           {activeError ? <ErrorState message={activeError} onRetry={retry} /> : tab === 'stock' ? (
-            <DataTable columns={stockColumns} rows={filteredStock} rowKey={(r) => `${r.hospital_id}-${r.medicine_id}`} loading={stockAll.loading} pageSize={15}
+            <DataTable columns={isManager ? managerColumns : stockColumns} rows={filteredStock} rowKey={(r) => `${r.hospital_id}-${r.medicine_id}`} loading={stockAll.loading} pageSize={15}
               initialSort={{ key: 'medicine', dir: 'asc' }}
-              empty={{ title: 'No medicines match your filters', description: anyFilter ? 'Clear the filters to see all stock.' : 'No stock has been recorded yet. Use "Add medicine / batch" to start.' }} />
+              empty={{ title: 'No medicines match your filters', description: anyFilter ? 'Clear the filters to see all stock.' : 'No stock has been recorded yet. Add stock to start.' }} />
           ) : tab === 'batches' ? (
             <DataTable columns={batchColumns} rows={filteredBatches} rowKey={(b) => b.id} loading={batches.loading} pageSize={15}
               initialSort={{ key: 'expiry', dir: 'asc' }}
@@ -360,7 +414,8 @@ export default function Inventory() {
         defaults={modal?.kind === 'dispense' ? modal.defaults : undefined} />
       <ImportCsvModal open={modal?.kind === 'import'} onClose={close} onDone={refresh} hospitals={writable} />
       <StockLevelsModal open={modal?.kind === 'levels'} row={modal?.kind === 'levels' ? modal.row : null} onClose={close} onDone={refresh} />
-      <AdjustStockModal open={modal?.kind === 'adjust'} batch={modal?.kind === 'adjust' ? modal.batch : null} onClose={close} onDone={refresh} />
+      <AdjustStockModal open={modal?.kind === 'adjust'} batch={modal?.kind === 'adjust' ? modal.batch : null} onClose={close} onDone={refresh}
+        initialAction={isManager ? 'ADJUST' : undefined} />
       <EditBatchModal open={modal?.kind === 'editBatch'} batch={modal?.kind === 'editBatch' ? modal.batch : null} onClose={close} onDone={refresh} />
       <ReasonModal open={modal?.kind === 'deactivate'} onClose={close} onSubmit={doDeactivate} loading={mutating}
         title="Deactivate batch" confirmLabel="Deactivate batch" label="Reason" minLength={3}

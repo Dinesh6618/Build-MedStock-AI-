@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { axisLine, axisStyle, ChartTooltip, gridProps } from '../charts/theme'
 import {
-  Button, Card, CardHeader, DataTable, Disclosure, ErrorState, FilterBar, Hint, Notice, PageHeader, Pill, ReasonModal, SearchInput, Select,
+  Button, Card, CardHeader, DataTable, Disclosure, ErrorState, FilterBar, Hint, Notice, PageHeader, Pill, ReasonModal, SearchInput, Segmented, Select,
   type Column,
 } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
@@ -14,6 +14,7 @@ import { useQuery } from '../hooks/useApi'
 import { api } from '../services/api'
 import type { ExpiryBucket, ExpiryRow } from '../types'
 import { CHART, errMsg, fmtDate, fmtInr, fmtNum } from '../utils/format'
+import ManagerExpiry from './ManagerExpiry'
 
 type Filter = 'AT_RISK' | 'EXPIRED' | 'WITHIN_7' | 'WITHIN_30' | 'WITHIN_60'
 
@@ -45,7 +46,12 @@ function daysLabel(d: number) {
 }
 
 export default function ExpiryPage() {
-  const { canEditHospital } = useAuth()
+  const { isManager } = useAuth()
+  return isManager ? <ManagerExpiry /> : <NetworkExpiry />
+}
+
+function NetworkExpiry() {
+  const { canEditHospital, isHospitalAdmin } = useAuth()
   const toast = useToast()
   const report = useQuery(() => api.expiry(), [])
   const [filter, setFilter] = useState<Filter>('AT_RISK')
@@ -162,12 +168,20 @@ export default function ExpiryPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Expiry Intelligence"
+      <PageHeader title={isHospitalAdmin ? 'Expiry Alerts' : 'Expiry Intelligence'}
         description="Watch batches that are close to expiry, use the earliest-expiring stock first, and avoid wastage. Expired stock is never recommended for use or transfer." />
 
       {report.error && !data ? <Card><ErrorState message={report.error} onRetry={report.reload} /></Card> : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {isHospitalAdmin ? (
+            <Segmented label="Expiry window" value={filter} onChange={setFilter} options={[
+              { key: 'AT_RISK', label: 'All alerts', count: s ? s.expired.batches + s.within_60.batches : undefined },
+              { key: 'EXPIRED', label: 'Expired', count: s?.expired.batches },
+              { key: 'WITHIN_7', label: 'Within 7 days', count: s?.within_7.batches },
+              { key: 'WITHIN_30', label: 'Within 30 days', count: s?.within_30.batches },
+              { key: 'WITHIN_60', label: 'Within 60 days', count: s?.within_60.batches },
+            ]} />
+          ) : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Tile label="All at risk (within 60 days)" active={filter === 'AT_RISK'} onClick={() => setFilter('AT_RISK')}
               batches={s ? s.expired.batches + s.within_60.batches : 0} quantity={s ? s.expired.quantity + s.within_60.quantity : 0} value={s ? s.expired.value + s.within_60.value : 0}
               note="Expired batches plus everything expiring within 60 days" />
@@ -184,12 +198,12 @@ export default function ExpiryPage() {
               <span className="mt-2 block text-2xl font-semibold leading-none tabular-nums text-ink">{waste ? fmtInr(waste.total, true) : '-'}</span>
               <span className="mt-1.5 block text-xs text-muted">{waste ? `${fmtInr(waste.expired_stock_value, true)} expired, ${fmtInr(waste.projected_wastage_value, true)} projected` : ''}</span>
             </div>
-          </div>
+          </div>}
 
           <Card pad={false}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
               <FilterBar>
-                <SearchInput value={q} onChange={setQ} placeholder="Search medicine, batch or hospital" className="w-full sm:w-72" />
+                <SearchInput value={q} onChange={setQ} placeholder={multi ? 'Search medicine, batch or hospital' : 'Search medicine or batch'} className="w-full sm:w-72" />
                 {multi && (
                   <Select value={hospital} onChange={(e) => setHospital(e.target.value)} className="w-full sm:w-56" aria-label="Filter by hospital">
                     <option value="">All hospitals</option>
@@ -210,7 +224,7 @@ export default function ExpiryPage() {
               empty={{ title: 'No batches in this group', description: 'Nothing matches the selected expiry window and filters.' }} />
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          {!isHospitalAdmin && <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader title="Units reaching expiry, by week" subtitle="Weeks 1 and 2 (amber) need action now." />
               <div className="h-52" role="img" aria-label="Bar chart of units reaching expiry each week for the next nine weeks">
@@ -252,7 +266,7 @@ export default function ExpiryPage() {
                 </ul>
               )}
             </Card>
-          </div>
+          </div>}
 
           {data && data.rules.length > 0 && (
             <Disclosure title="How expiry is handled">

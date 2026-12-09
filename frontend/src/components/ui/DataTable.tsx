@@ -54,7 +54,8 @@ export function DataTable<T>({ columns, rows, rowKey, loading, pageSize = 15, on
 
   return (
     <div>
-      <div className="scroll-thin overflow-x-auto">
+      {/* "relative" keeps screen-reader-only headings inside the scroll box, so they cannot widen the page on phones. */}
+      <div className="scroll-thin relative overflow-x-auto">
         <table className="w-full">
           <thead>
             <tr>

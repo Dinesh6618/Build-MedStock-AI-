@@ -61,10 +61,10 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'blue', onClic
 /** Page-level tabs (underline style). */
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (k: T) => void }) {
   return (
-    <div className="scroll-thin mb-4 flex gap-5 overflow-x-auto border-b border-line" role="tablist">
+    <div className="scroll-thin mb-4 flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-line)]" role="tablist">
       {tabs.map((t) => (
         <button key={t.key} role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)}
-          className={clsx('-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-medium transition-colors',
+          className={clsx('flex items-center gap-1.5 whitespace-nowrap border-b-2 px-0.5 pb-2.5 pt-1 text-sm font-medium transition-colors',
             value === t.key ? 'border-brand-600 text-brand-700' : 'border-transparent text-muted hover:text-ink')}>
           {t.label}
           {t.count !== undefined && <span className={clsx('rounded px-1.5 text-[11px] tabular-nums', value === t.key ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-500')}>{t.count}</span>}

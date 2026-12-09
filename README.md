@@ -86,6 +86,42 @@ The interface is a light, calm enterprise layout: a collapsible sidebar with the
 | **Reports** | Six reports with a preview and CSV download |
 | **Settings** | Profile and password, system parameters, users, audit log, system status |
 
+### Hospital Administrator view
+
+A Hospital Administrator gets a simpler interface than the table above: a navy sidebar with nine pages (Dashboard, Medicine
+Inventory, Stockout Predictions, Expiry Alerts, Smart Redistribution, Procurement, Transfer Management, Reports, Settings),
+blue and teal action buttons, and no decorative motion. Notifications stay available from the bell in the top bar.
+
+- **Dashboard:** four cards (total medicines, critical stock, expiring medicines, pending approvals), two charts (medicines
+  running out soonest, and units dispensed per day), then low-stock medicines, expiring medicines, pending transfer
+  requests (with Approve / Reject) and recent activities.
+- **Transfer Management:** Pending Approvals, Outgoing Transfers and Incoming Transfers. Only outgoing transfers can be
+  approved or rejected.
+- **Settings:** My Profile, Change Password, Hospital Information and Activity History. No system parameters or users.
+
+The server, not the interface, is what limits an administrator to their own hospital.
+
+### Inventory Manager view
+
+An Inventory Manager (the store keeper) gets the same navy sidebar and button colours with ten pages: Dashboard, Medicine
+Inventory, Stockout Predictions, Expiry Intelligence, Smart Redistribution, Procurement, Transfer Management,
+Notifications, Reports and Settings.
+
+- **Dashboard:** four cards (total medicines, low stock, expiring, pending requests), a task list, two charts, low-stock
+  and expiry alerts, recent stock updates and pending requests.
+- **Medicine Inventory:** add stock, record dispensing (earliest expiry first), adjust stock, set minimum and maximum,
+  import CSV. The table names the batch that will be used next.
+- **Expiry Intelligence:** expired, 30, 60 and 90 day views, with write-off for expired or damaged units.
+- **Smart Redistribution:** request a transfer, or hide a suggestion (hiding rejects nothing).
+- **Procurement:** request a purchase that follows a system recommendation, track it, and check in approved deliveries.
+- **Transfer Management:** incoming, outgoing and pending. The manager sends approved transfers and receives incoming
+  ones, recording what arrived and what was damaged.
+- **Reports:** Current Stock, Medicine Usage, Expiry Report and Transfer Report. **Settings:** My Profile, Change
+  Password and System Information.
+
+The manager cannot approve or reject anything, edit hospital details, view the audit log, manage users or change system
+settings; the server refuses these requests.
+
 ## How the AI features work
 
 There are no hidden or external AI services. Everything runs locally from the database.
@@ -177,5 +213,8 @@ The transfer lifecycle (approve with a confirmation screen, dispatch by the sour
 - Hospital **HFR (Health Facility Registry) IDs and verification are not implemented**: there is no registry integration, so the hospital list shows *Not linked* and *Demo record* instead of inventing identifiers.
 - Distances are straight-line estimates with a road factor, not live routing. Map tiles come from OpenStreetMap and need an internet connection.
 - Login lockout and the analysis cache are held in memory, so they reset on restart and are per process (run a single worker, or move them to a shared store, for a real deployment).
+- **Write-offs have no approval step.** Expired or damaged stock is removed as soon as it is recorded (with a reason and the user's name).
+- **Short or damaged transfer receipts are handled in two steps:** the server receives the full quantity, then the interface writes off the damaged or missing units. The transfer record still shows the full quantity, the sending hospital is not notified, and if the second step fails the screen asks for a manual adjustment.
+- Rejected purchase requests do not create a notification; the status and reason are shown on the Procurement page.
 - Rejecting a *recommendation* on the Smart Redistribution page only hides it for the signed-in user in their browser; rejecting an actual *transfer* is recorded on the server.
 - Authentication is demo-grade (JWT in browser storage). Review it before any production use.

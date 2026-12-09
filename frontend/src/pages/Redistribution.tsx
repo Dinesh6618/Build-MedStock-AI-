@@ -78,6 +78,8 @@ function RecCard({ rec, dismissal, canApproveSource, onView, onApprove, onReject
   onView: () => void; onApprove: () => void; onReject: () => void; onRestore: () => void
 }) {
   const [more, setMore] = useState(false)
+  const { isHospitalAdmin } = useAuth()
+  const hideOnly = !canApproveSource
   const { source: s, destination: d, medicine: m } = rec
   const arrival = minDaysOnArrival(rec)
   const blocked = !rec.all_checks_passed
@@ -117,7 +119,13 @@ function RecCard({ rec, dismissal, canApproveSource, onView, onApprove, onReject
         </SidePanel>
       </div>
 
-      <div className="space-y-2.5 border-t border-line px-4 py-3">
+      {isHospitalAdmin ? (
+        // The full reasoning and each check are one click away under "View recommendation".
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-slate-600">
+          <span className="flex items-center gap-1.5"><CheckIcon passed={rec.all_checks_passed} />{rec.all_checks_passed ? `All ${rec.checks.length} safety checks passed` : 'A safety check failed'}</span>
+          <span>Earliest expiry: {fmtDate(rec.earliest_expiry)}</span>
+        </p>
+      ) : <div className="space-y-2.5 border-t border-line px-4 py-3">
         <div className="text-sm text-slate-700">
           <p className={clsx('leading-relaxed', !more && 'line-clamp-2')}><span className="font-medium text-ink">Why: </span>{rec.reason}</p>
           <button onClick={() => setMore(!more)} className="mt-0.5 inline-flex items-center gap-0.5 text-xs font-medium text-brand-700 hover:underline">
@@ -133,11 +141,11 @@ function RecCard({ rec, dismissal, canApproveSource, onView, onApprove, onReject
             <li key={c.name} title={c.detail} className="flex items-center gap-1.5 text-xs text-slate-600"><CheckIcon passed={c.passed} />{c.name}</li>
           ))}
         </ul>
-      </div>
+      </div>}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface/60 px-4 py-2.5">
         {dismissal
-          ? <p className="min-w-0 text-xs text-muted">Rejected by you on {fmtDate(dismissal.at)}: <span className="text-slate-700">{dismissal.reason}</span></p>
+          ? <p className="min-w-0 text-xs text-muted">{hideOnly ? 'Hidden' : 'Rejected'} by you on {fmtDate(dismissal.at)}: <span className="text-slate-700">{dismissal.reason}</span></p>
           : <p className="text-xs text-muted">{canApproveSource ? 'You can approve this for the supplying hospital.' : `Needs approval by the administrator of ${s.name}.`}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={onView}>View recommendation</Button>
@@ -145,7 +153,7 @@ function RecCard({ rec, dismissal, canApproveSource, onView, onApprove, onReject
             ? <Button variant="secondary" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={onRestore}>Restore</Button>
             : <>
               <Button variant="secondary" size="sm" className="text-crit-700 hover:bg-crit-50" onClick={onReject}
-                title="Hide this recommendation for you. No transfer is created and no stock changes.">Reject</Button>
+                title="Hide this recommendation for you. No transfer is created and no stock changes.">{hideOnly ? 'Hide' : 'Reject'}</Button>
               <Button variant="success" size="sm" icon={<Truck className="h-3.5 w-3.5" />} disabled={blocked} onClick={onApprove}
                 title={blocked ? 'A safety check failed, so this transfer cannot be approved. Open the recommendation to see which one.'
                   : canApproveSource ? 'Review and approve this transfer' : 'Review and send this transfer for approval'}>
@@ -178,7 +186,7 @@ function RecDetailModal({ rec, rules, dismissed, canApproveSource, onClose, onAp
       footer={<>
         <Button variant="secondary" onClick={onClose}>Close</Button>
         {!dismissed && <>
-          <Button variant="secondary" className="text-crit-700 hover:bg-crit-50" onClick={onReject}>Reject</Button>
+          <Button variant="secondary" className="text-crit-700 hover:bg-crit-50" onClick={onReject}>{canApproveSource ? 'Reject' : 'Hide'}</Button>
           <Button variant="success" disabled={blocked} onClick={onApprove}
             title={blocked ? 'A safety check failed, so this transfer cannot be approved.' : undefined}>{canApproveSource ? 'Approve transfer' : 'Request transfer'}</Button></>}
       </>}>
@@ -333,11 +341,13 @@ function ApproveRecModal({ rec, canApproveSource, onClose, onDone }: {
       <div className="mt-4 space-y-2 rounded-md bg-surface px-3.5 py-3 text-sm leading-relaxed text-slate-700">
         <p className="font-medium text-ink">What happens next</p>
         <ul className="list-disc space-y-1 pl-5">
-          <li>Stock is reserved at {s.name} now and only moves when the transfer is dispatched and received.</li>
+          {canApproveSource && <li>Stock is reserved at {s.name} now and only moves when the transfer is dispatched and received.</li>}
           {canApproveSource
             ? <li>You are approving on behalf of {s.name}. The transfer is created and approved in this one step.</li>
             : <li>You cannot approve for {s.name}. This sends a request to its administrator, and nothing is reserved until they approve.</li>}
-          <li>You can still reject it later from Transfer Management before it is dispatched.</li>
+          {canApproveSource
+            ? <li>You can still reject it later from Transfer Management before it is dispatched.</li>
+            : <li>After approval, stock only moves when it is sent and then received.</li>}
         </ul>
       </div>
       {error && <Notice tone="danger" className="mt-3" title="The server did not accept this transfer">{error}</Notice>}
@@ -354,7 +364,7 @@ function RecommendationsTab({ query, dismissed, onOutcome }: {
   dismissed: ReturnType<typeof useDismissed>
   onOutcome: (o: Outcome) => void
 }) {
-  const { canApprove } = useAuth()
+  const { canApprove, isHospitalAdmin } = useAuth()
   const toast = useToast()
   const [prio, setPrio] = useState<PrioFilter>('ALL')
   const [trigger, setTrigger] = useState<TriggerFilter>('ALL')
@@ -368,6 +378,7 @@ function RecommendationsTab({ query, dismissed, onOutcome }: {
   const [limit, setLimit] = useState(PAGE)
   useEffect(() => setLimit(PAGE), [prio, trigger, dq, showRejected])
 
+  const hiding = !!rejecting && !canApprove(rejecting.source.id)
   const all = query.data?.items ?? []
   const active = useMemo(() => all.filter((r) => !dismissed.map[r.id]), [all, dismissed.map])
   const rejectedCount = all.length - active.length
@@ -394,12 +405,12 @@ function RecommendationsTab({ query, dismissed, onOutcome }: {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {!isHospitalAdmin && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Recommendations" value={fmtNum(sum.total)} icon={Truck} tone="navy" hint={`${sum.shortage} shortage, ${sum.expiry} expiry`} />
         <StatCard label="Critical priority" value={fmtNum(sum.critical)} icon={Truck} tone="red" hint="Stockout expected within days" />
         <StatCard label="Units to move" value={fmtNum(sum.units)} icon={Truck} tone="blue" hint="If every suggestion is approved" />
         <StatCard label="Stock value moved" value={fmtInr(sum.value, true)} icon={Truck} tone="green" hint="At each batch's unit price" />
-      </div>
+      </div>}
 
       <Card pad={false}>
         <div className="border-b border-line p-3">
@@ -450,15 +461,15 @@ function RecommendationsTab({ query, dismissed, onOutcome }: {
         <ApproveRecModal key={approving.id} rec={approving} canApproveSource={canApprove(approving.source.id)} onClose={() => setApproving(null)}
           onDone={(o) => { setApproving(null); onOutcome(o) }} />
       )}
-      <ReasonModal open={!!rejecting} onClose={() => setRejecting(null)} title="Reject this recommendation" confirmLabel="Reject recommendation"
-        label="Why are you rejecting it?"
+      <ReasonModal open={!!rejecting} onClose={() => setRejecting(null)} title={hiding ? 'Hide this suggestion' : 'Reject this recommendation'} confirmLabel={hiding ? 'Hide suggestion' : 'Reject recommendation'}
+        label={hiding ? 'Why are you hiding it?' : 'Why are you rejecting it?'}
         message={rejecting && <>
           <p className="font-medium text-ink">{rejecting.medicine.name}: {rejecting.source.name} to {rejecting.destination.name}</p>
           <p className="mt-1.5">This hides the recommendation for you only. No transfer is created and no stock changes. You can restore it later.</p></>}
         onSubmit={(reason) => {
           if (!rejecting) return
           dismissed.dismiss(rejecting.id, reason)
-          toast.success('Recommendation rejected. It is hidden from your list.')
+          toast.success(hiding ? 'Suggestion hidden from your list.' : 'Recommendation rejected. It is hidden from your list.')
           setRejecting(null)
         }} />
     </div>
@@ -467,12 +478,10 @@ function RecommendationsTab({ query, dismissed, onOutcome }: {
 
 // ------------------------------------------------------------ Pending approvals / history tabs
 function PendingTab({ rows, loading, error, onChanged }: { rows: Transfer[]; loading: boolean; error: string | null; onChanged: () => void }) {
-  const { user } = useAuth()
   return (
     <div className="space-y-4">
       <Notice tone="info">
         Transfers wait here until the administrator of the supplying hospital approves them. Approving reserves the stock but does not move it.
-        {user && user.role === 'INVENTORY_MANAGER' && ' As an Inventory Manager you can follow requests here, but approval is done by a Hospital Administrator.'}
       </Notice>
       <Card pad={false}>
         {error && !rows.length
@@ -513,6 +522,7 @@ function HistoryTab({ rows, loading, error, onRetry }: { rows: Transfer[]; loadi
 
 // ------------------------------------------------------------ Surplus tab
 function SurplusTab() {
+  const { isHospitalAdmin } = useAuth()
   const q = useQuery(() => api.surplus(), [])
   const [search, setSearch] = useState('')
   const [hospital, setHospital] = useState('')
@@ -541,10 +551,12 @@ function SurplusTab() {
       <div className="border-b border-line p-3">
         <FilterBar>
           <SearchInput className="w-full sm:w-64" value={search} onChange={setSearch} placeholder="Search medicine or hospital" />
-          <Select className="w-auto" aria-label="Filter by hospital" value={hospital} onChange={(e) => setHospital(e.target.value)}>
-            <option value="">All hospitals</option>
-            {hospitals.map((h) => <option key={h} value={h}>{h}</option>)}
-          </Select>
+          {hospitals.length > 1 && (
+            <Select className="w-auto" aria-label="Filter by hospital" value={hospital} onChange={(e) => setHospital(e.target.value)}>
+              <option value="">All hospitals</option>
+              {hospitals.map((h) => <option key={h} value={h}>{h}</option>)}
+            </Select>
+          )}
           <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={needed} onChange={(e) => setNeeded(e.target.checked)} className="h-4 w-4 rounded border-line-strong accent-brand-600" />
             Only stock a nearby hospital needs
@@ -554,7 +566,7 @@ function SurplusTab() {
       </div>
       {q.error && !q.data
         ? <ErrorState message={q.error} onRetry={q.reload} />
-        : <DataTable columns={columns} rows={filtered} rowKey={(r) => `${r.hospital_id}-${r.medicine_id}`} loading={q.loading} pageSize={12}
+        : <DataTable columns={isHospitalAdmin ? columns.filter((c) => c.key !== 'hospital' && c.key !== 'value') : columns} rows={filtered} rowKey={(r) => `${r.hospital_id}-${r.medicine_id}`} loading={q.loading} pageSize={12}
           initialSort={{ key: 'transferable', dir: 'desc' }} empty={{ title: 'No surplus stock found', description: 'No stock is above the level each hospital must keep back.' }} />}
     </Card>
   )
@@ -564,10 +576,97 @@ function SurplusTab() {
 const TAB_KEYS: TabKey[] = ['recs', 'pending', 'history', 'surplus']
 
 export default function Redistribution() {
+  const { isManager } = useAuth()
+  return isManager ? <ManagerRedistribution /> : <RedistributionTabs />
+}
+
+/** Inventory Manager: one plain table of suggestions, with "Request transfer" and "Hide suggestion". */
+function ManagerRedistribution() {
   const { user } = useAuth()
+  const toast = useToast()
+  const recs = useQuery(() => api.recommendations(), [])
+  const dismissed = useDismissed(user?.id)
+  const [view, setView] = useState<'need' | 'share'>('need')
+  const [showHidden, setShowHidden] = useState(false)
+  const [requesting, setRequesting] = useState<Recommendation | null>(null)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+
+  const all = recs.data?.items ?? []
+  const own = user?.hospital_id
+  const groups = { need: all.filter((r) => r.destination.id === own), share: all.filter((r) => r.source.id === own) }
+  const open = (list: Recommendation[]) => list.filter((r) => !dismissed.map[r.id]).length
+  const hidden = groups[view].filter((r) => dismissed.map[r.id]).length
+  const rows = groups[view].filter((r) => showHidden || !dismissed.map[r.id])
+  const other = (r: Recommendation) => (view === 'need' ? r.source : r.destination)
+
+  const columns: Column<Recommendation>[] = [
+    { key: 'hospital', header: 'Hospital name', sortValue: (r) => other(r).name, render: (r) => <div><p className="font-medium text-ink">{other(r).name}</p><p className="text-xs text-muted">{fmtNum(r.distance_km, 1)} km away</p></div> },
+    { key: 'medicine', header: 'Medicine name', sortValue: (r) => r.medicine.name, render: (r) => <div><p className="text-ink">{r.medicine.name}</p><p className="text-xs text-muted">{TRIGGER_LABEL[r.trigger]}</p></div> },
+    { key: 'qty', header: view === 'need' ? 'Available transfer quantity' : 'Quantity we can send', align: 'right', sortValue: (r) => r.suggested_quantity, render: (r) => <span className="font-semibold tabular-nums">{units(r.suggested_quantity, r.medicine.unit)}</span> },
+    { key: 'expiry', header: 'Expiry date', sortValue: (r) => r.earliest_expiry, render: (r) => <span className="whitespace-nowrap">{fmtDate(r.earliest_expiry)}</span> },
+    { key: 'priority', header: 'Priority', sortValue: (r) => ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'SAFE'].indexOf(r.priority), render: (r) => <RiskBadge risk={r.priority} /> },
+    {
+      key: 'act', header: <span className="sr-only">Actions</span>, align: 'right',
+      render: (r) => (dismissed.map[r.id]
+        ? <Button size="sm" variant="secondary" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => dismissed.restore(r.id)}>Show again</Button>
+        : <div className="flex justify-end gap-1.5">
+          <Button size="sm" variant="secondary" title="Only removes it from your screen. Nothing is rejected."
+            onClick={() => { dismissed.dismiss(r.id, 'Hidden'); toast.info('Suggestion hidden from your screen. No transfer was rejected.') }}>Hide suggestion</Button>
+          <Button size="sm" icon={<Truck className="h-3.5 w-3.5" />} disabled={!r.all_checks_passed} title={r.all_checks_passed ? undefined : 'A safety check failed for this suggestion.'}
+            onClick={() => setRequesting(r)}>Request transfer</Button>
+        </div>),
+    },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Smart Redistribution" description="Hospitals with spare medicine you need, and hospitals that need medicine you can spare. A request moves no stock until it is approved, sent and received." />
+      {outcome && (
+        <Notice tone={outcome.tone}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{outcome.message}</span>
+            <span className="flex items-center gap-3 text-sm font-medium">
+              <Link to={`/transfers/${outcome.transferId}`} className="text-brand-700 underline">View {outcome.reference}</Link>
+              <button onClick={() => setOutcome(null)} className="text-muted hover:text-ink">Dismiss</button>
+            </span>
+          </div>
+        </Notice>
+      )}
+      <Tabs<'need' | 'share'> value={view} onChange={setView} tabs={[
+        { key: 'need', label: 'Available to us', count: recs.data ? open(groups.need) : undefined },
+        { key: 'share', label: 'Others need ours', count: recs.data ? open(groups.share) : undefined },
+      ]} />
+      <Card pad={false}>
+        {hidden > 0 && (
+          <label className="flex cursor-pointer items-center justify-end gap-2 border-b border-line p-3 text-sm text-slate-600">
+            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} className="h-4 w-4 rounded border-line-strong accent-brand-600" />
+            Show hidden ({hidden})
+          </label>
+        )}
+        {recs.error && !recs.data ? <ErrorState message={recs.error} onRetry={recs.reload} /> : (
+          <DataTable key={view} columns={columns} rows={rows} rowKey={(r) => r.id} loading={recs.loading} pageSize={10} initialSort={{ key: 'priority', dir: 'asc' }}
+            rowClassName={(r) => (dismissed.map[r.id] ? 'opacity-60' : undefined)}
+            empty={{
+              title: 'No suggestions right now',
+              description: view === 'need' ? 'No other hospital has spare medicine that you are short of.' : 'No other hospital is short of medicine you can spare.',
+            }} />
+        )}
+      </Card>
+      {requesting && (
+        <ApproveRecModal key={requesting.id} rec={requesting} canApproveSource={false} onClose={() => setRequesting(null)}
+          onDone={(o) => { setRequesting(null); setOutcome(o); recs.reload() }} />
+      )}
+    </div>
+  )
+}
+
+function RedistributionTabs() {
+  const { user, isHospitalAdmin } = useAuth()
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab') as TabKey | null
-  const tab: TabKey = requested && TAB_KEYS.includes(requested) ? requested : 'recs'
+  // Approvals and history live in Transfer Management for the administrator, so they are not repeated here.
+  const keys: TabKey[] = isHospitalAdmin ? ['recs', 'surplus'] : TAB_KEYS
+  const tab: TabKey = requested && keys.includes(requested) ? requested : 'recs'
   const recs = useQuery(() => api.recommendations(), [])
   const transfers = useQuery(() => api.transfers(), [])
   const dismissed = useDismissed(user?.id)
@@ -598,11 +697,11 @@ export default function Redistribution() {
       )}
 
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'recs', label: 'Recommendations', count: recs.data ? activeRecs : undefined },
-        { key: 'pending', label: 'Pending approvals', count: transfers.data ? pending.length : undefined },
-        { key: 'history', label: 'Transfer history', count: transfers.data ? all.length : undefined },
-        { key: 'surplus', label: 'Surplus stock' },
-      ]} />
+        { key: 'recs' as TabKey, label: isHospitalAdmin ? 'Suggested transfers' : 'Recommendations', count: recs.data ? activeRecs : undefined },
+        { key: 'pending' as TabKey, label: 'Pending approvals', count: transfers.data ? pending.length : undefined },
+        { key: 'history' as TabKey, label: 'Transfer history', count: transfers.data ? all.length : undefined },
+        { key: 'surplus' as TabKey, label: isHospitalAdmin ? 'Our surplus stock' : 'Surplus stock' },
+      ].filter((t) => keys.includes(t.key))} />
 
       {tab === 'recs' && <RecommendationsTab query={recs} dismissed={dismissed} onOutcome={(o) => { setOutcome(o); reloadAll() }} />}
       {tab === 'pending' && <PendingTab rows={pending} loading={transfers.loading} error={transfers.error} onChanged={reloadAll} />}
