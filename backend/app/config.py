@@ -23,8 +23,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 480
 
-    # CORS (comma separated)
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # CORS (comma separated): the local dev server and the deployed website.
+    # The CORS_ORIGINS environment variable, when set, replaces this list.
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://medstock-ai-beta.vercel.app"
 
     # Demo behaviour
     demo_mode: bool = True          # shows demo credentials on the login page
