@@ -67,7 +67,9 @@ app = FastAPI(
 )
 
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"])
+                   allow_methods=["*"], allow_headers=["*"],
+                   # Lets a frontend on another origin (e.g. Vercel) read the CSV download file name.
+                   expose_headers=["Content-Disposition"])
 
 
 @app.exception_handler(InventoryError)
