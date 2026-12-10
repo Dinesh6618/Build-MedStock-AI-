@@ -1,4 +1,4 @@
-import { Check, Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Notice, Pill } from '../components/ui'
@@ -34,27 +34,18 @@ export default function Login() {
   const accounts = demo.data?.accounts ?? []
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
-      <aside className="hidden flex-col justify-between bg-navy-900 p-12 text-slate-300 lg:flex">
-        <Brand inverse />
-        <div className="max-w-md">
-          <h1 className="text-3xl font-semibold leading-snug text-white">Know which medicines will run short, and what to do about it.</h1>
-          <p className="mt-4 text-[15px] leading-relaxed text-slate-300">
-            MedStock AI forecasts stockouts, tracks expiry by batch, and suggests safe transfers between hospitals.
-            Every suggestion is explained from your own stock data and needs a person's approval.
-          </p>
-          <ul className="mt-8 space-y-3 text-sm">
-            {['Stockout forecasts with a clear confidence level', 'Expiry tracking that uses the earliest-expiring batch first', 'Transfer suggestions that protect the supplying hospital', 'Purchase plans that avoid ordering what can be shared'].map((t) => (
-              <li key={t} className="flex items-start gap-2.5"><Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-300" />{t}</li>
-            ))}
-          </ul>
-        </div>
-        <p className="text-xs text-slate-400">All data in this environment is simulated and not clinically validated.</p>
+      {/* Stays in view while the demo account list makes the right side scroll. */}
+      <aside className="hidden flex-col items-center justify-between gap-6 bg-navy-900 p-10 text-slate-300 lg:sticky lg:top-0 lg:flex lg:h-screen">
+        <img src="/dada.png" alt="" aria-hidden width={640} height={458} className="pointer-events-none absolute left-1/2 top-1/2 w-[85%] max-w-[560px] -translate-x-1/2 -translate-y-1/2 select-none opacity-[0.16]" />
+        <div className="relative self-start"><Brand inverse /></div>
+        <img src="/mascot.webp" alt="MedStock AI mascot" width={608} height={1489} className="relative min-h-0 w-auto max-w-full flex-1 object-contain" />
+        <p className="relative self-start text-xs text-slate-400">All data in this environment is simulated and not clinically validated.</p>
       </aside>
 
       <main className="flex items-center justify-center bg-white px-5 py-10 sm:px-10">
         <div className="w-full max-w-md">
-          <div className="mb-8 lg:hidden"><Brand /></div>
-          <h2 className="text-xl font-semibold text-ink">Sign in to MedStock AI</h2>
+          <img src="/logo.png" alt="MedStock AI" width={480} height={294} className="mx-auto mb-6 h-24 w-auto" />
+          <h1 className="text-xl font-semibold text-ink">Sign in to MedStock AI</h1>
           <p className="mt-1 text-sm text-muted">Use your hospital network account.</p>
 
           <Notice tone="warn" className="mt-5" title="Demo environment">

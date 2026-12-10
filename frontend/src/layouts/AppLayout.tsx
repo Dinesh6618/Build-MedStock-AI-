@@ -13,10 +13,11 @@ import { NAV_ITEMS, navGroupsFor, navItemsFor } from './nav'
 export function Brand({ inverse = false, compact = false }: { inverse?: boolean; compact?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5" aria-label="MedStock AI home">
-      <span className={clsx('flex h-8 w-8 shrink-0 items-center justify-center rounded-md', inverse ? 'bg-white' : 'bg-navy-900')}>
-        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden><path d="M12 5v14M5 12h14" stroke={inverse ? '#183153' : '#fff'} strokeWidth="3" strokeLinecap="round" /></svg>
+      {/* On dark backgrounds the logo sits on a white tile so its deep-blue parts stay visible. */}
+      <span className={clsx('flex h-8 shrink-0 items-center justify-center rounded-md', inverse && 'bg-white px-1')}>
+        <img src="/logo-mark.png" alt="" width={192} height={119} className={clsx('w-auto', inverse ? 'h-6' : 'h-7')} />
       </span>
-      {!compact && <span className={clsx('text-[15px] font-semibold tracking-tight', inverse ? 'text-white' : 'text-navy-900')}>MedStock <span className={inverse ? 'text-brand-300' : 'text-brand-600'}>AI</span></span>}
+      {!compact && <span className={clsx('text-[15px] font-semibold tracking-tight', inverse ? 'text-white' : 'text-navy-900')}>MedStock <span className={inverse ? 'text-[#2dd4bf]' : 'text-[#0d9488]'}>AI</span></span>}
     </Link>
   )
 }
@@ -191,6 +192,14 @@ export default function AppLayout() {
           </main>
           <footer className="px-6 py-4 text-center text-xs text-muted">MedStock AI - simulated demonstration data. Every transfer and purchase needs human approval.</footer>
         </div>
+
+        {/* Faint DADA logo and mascot watermarks on every signed-in page. Cards are opaque, so they are drawn over
+            them at low strength; they never block clicks, sit under menus and dialogs, and are left out of printouts. */}
+        <img src="/dada.png" alt="" aria-hidden width={640} height={458}
+          className={clsx('pointer-events-none fixed left-1/2 top-1/2 z-[5] w-[70vw] max-w-[520px] -translate-x-1/2 -translate-y-1/2 select-none opacity-[0.2] print:hidden',
+            collapsed ? 'lg:left-[calc(50%+2rem)]' : 'lg:left-[calc(50%+7.5rem)]')} />
+        <img src="/mascot.webp" alt="" aria-hidden width={608} height={1489}
+          className="pointer-events-none fixed bottom-0 right-3 z-[5] h-[45vh] w-auto select-none opacity-[0.12] sm:h-[78vh] print:hidden" />
       </div>
     </CrumbContext.Provider>
   )
