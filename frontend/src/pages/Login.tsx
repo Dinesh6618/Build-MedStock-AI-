@@ -36,10 +36,9 @@ export default function Login() {
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
       {/* Stays in view while the demo account list makes the right side scroll. */}
       <aside className="hidden flex-col items-center justify-between gap-6 bg-navy-900 p-10 text-slate-300 lg:sticky lg:top-0 lg:flex lg:h-screen">
-        <img src="/dada.png" alt="" aria-hidden width={640} height={458} className="pointer-events-none absolute left-1/2 top-1/2 w-[85%] max-w-[560px] -translate-x-1/2 -translate-y-1/2 select-none opacity-[0.16]" />
-        <div className="relative self-start"><Brand inverse /></div>
-        <img src="/mascot.webp" alt="MedStock AI mascot" width={608} height={1489} className="relative min-h-0 w-auto max-w-full flex-1 object-contain" />
-        <p className="relative self-start text-xs text-slate-400">All data in this environment is simulated and not clinically validated.</p>
+        <div className="self-start"><Brand inverse /></div>
+        <img src="/mascot.webp" alt="MedStock AI mascot" width={608} height={1489} className="min-h-0 w-auto max-w-full flex-1 object-contain" />
+        <p className="self-start text-xs text-slate-400">All data in this environment is simulated and not clinically validated.</p>
       </aside>
 
       <main className="flex items-center justify-center bg-white px-5 py-10 sm:px-10">
