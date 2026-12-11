@@ -193,11 +193,8 @@ export default function AppLayout() {
           <footer className="px-6 py-4 text-center text-xs text-muted">MedStock AI - simulated demonstration data. Every transfer and purchase needs human approval.</footer>
         </div>
 
-        {/* Faint DADA logo and mascot watermarks on every signed-in page. Cards are opaque, so they are drawn over
-            them at low strength; they never block clicks, sit under menus and dialogs, and are left out of printouts. */}
-        <img src="/dada.png" alt="" aria-hidden width={640} height={440}
-          className={clsx('pointer-events-none fixed left-1/2 top-1/2 z-[5] w-[70vw] max-w-[520px] -translate-x-1/2 -translate-y-1/2 select-none opacity-[0.26] print:hidden',
-            collapsed ? 'lg:left-[calc(50%+2rem)]' : 'lg:left-[calc(50%+7.5rem)]')} />
+        {/* Faint mascot watermark on every signed-in page. Cards are opaque, so it is drawn over them at low
+            strength; it never blocks clicks, sits under menus and dialogs, and is left out of printouts. */}
         <img src="/mascot.webp" alt="" aria-hidden width={608} height={1489}
           className="pointer-events-none fixed bottom-0 right-3 z-[5] h-[45vh] w-auto select-none opacity-[0.12] sm:h-[78vh] print:hidden" />
       </div>
